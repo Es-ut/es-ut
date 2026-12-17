@@ -177,7 +177,7 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
 
     if (x.dept || x.spec) {
       d.dept = x.dept;
-      d.spec = x.spec;
+      d.spec = nz(x.spec) === nz(x.dept) ? "" : x.spec;
     } else if (m) {
       d.dept = m.dept;
       d.spec = m.spec;
@@ -309,7 +309,9 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
     x.fillText(college, W - 45, 238);
 
     // الصفوف
-    const deg = ((s.program === "dip" ? cf.dip : cf.bsc) + " " + (s.dept || "") + (s.spec ? " - " + s.spec : "")).trim();
+    // لا يُكرَّر التخصص إن كان مطابقًا للقسم (مثل: اتصالات - اتصالات)
+    const spec = s.spec && nz(s.spec) !== nz(s.dept) ? s.spec : "";
+    const deg = ((s.program === "dip" ? cf.dip : cf.bsc) + " " + (s.dept || "") + (spec ? " - " + spec : "")).trim();
     const rows = [
       ["الاسم :",          s.name,         "#111"],
       ["الرقم الجامعي:",   s.id,           "#C4161C"],
@@ -621,7 +623,7 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
         if (x.name) g("#yn").value = x.name;
         const m = CFG.majors.find(m => (x.dept || x.spec) && nz(m.dept) === nz(x.dept) && nz(m.spec) === nz(x.spec));
         if (m) g("#ym").value = m.k;
-        if (x.dept || x.spec) { g("#yq").value = x.dept; g("#ys").value = x.spec; }
+        if (x.dept || x.spec) { g("#yq").value = x.dept; g("#ys").value = nz(x.spec) === nz(x.dept) ? "" : x.spec; }
         if ([...g("#yl").options].some(o => o.value === x.level)) g("#yl").value = x.level;
         if (BLOODS.includes(x.blood)) g("#yb").value = x.blood;
       };

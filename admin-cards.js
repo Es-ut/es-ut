@@ -1,5 +1,5 @@
 (function(){
-if(typeof CESS_SEC==="undefined")return;
+
 const FF="Cairo,Tahoma,Arial,sans-serif",W=1011,H=638,CW=85.6,CH=54,GX=8,GY=4,PART=100;
 const X0=(210-(2*CW+GX))/2,Y0=(297-(5*CH+4*GY))/2;
 const D=s=>String(s??"").replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776);
@@ -63,7 +63,7 @@ const marks=(p,x,y)=>{p.setDrawColor(0);p.setLineWidth(.12);[[x,y,-1,-1],[x+CW,y
 const lib=()=>window.jspdf?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";s.onload=ok;s.onerror=()=>no(new Error("تعذّر تحميل مكتبة PDF، تحقق من الإنترنت."));document.head.append(s)});
 
 /* ===== القسم ===== */
-CESS_SEC.cards=function(el){
+const SEC=function(el){
   const q=s=>el.querySelector(s);
   async function load(){
     el.innerHTML='<div class="list"><div class="sk"></div><div class="sk"></div></div>';
@@ -228,4 +228,22 @@ CESS_SEC.cards=function(el){
   }
   load();
 };
+if(typeof CESS_SEC!=="undefined")CESS_SEC.cards=SEC;
+function openCards(){
+  const old=document.getElementById("kov");if(old)old.remove();
+  const o=document.createElement("div");o.id="kov";
+  o.style.cssText="position:fixed;inset:0;z-index:999;background:var(--bg,var(--card,#fff));color:var(--t1,inherit);overflow:auto;padding:16px";
+  o.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h3>🪪 بطاقات الطلاب</h3><button class="btn sm" id="kcx">إغلاق</button></div><div id="kbx"></div>';
+  document.body.append(o);
+  o.querySelector("#kcx").onclick=()=>o.remove();
+  SEC(o.querySelector("#kbx"));
+}
+function addBtn(){
+  const a=document.getElementById("add");
+  if(!a||document.getElementById("kcb"))return;
+  a.insertAdjacentHTML("beforebegin",'<button class="btn" id="kcb">🪪 بطاقات</button>');
+  document.getElementById("kcb").onclick=openCards;
+}
+addBtn();
+new MutationObserver(addBtn).observe(document.body,{childList:true,subtree:true});
 })();

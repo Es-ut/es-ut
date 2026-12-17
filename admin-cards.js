@@ -4,6 +4,8 @@
      1) الثوابت والإعدادات العامة
      ══════════════════════════════════════════════════════════════ */
 
+  const VERSION = "v7";
+
   const FF = "Cairo,Tahoma,Arial,sans-serif";
 
   // مقاس البطاقة بالبكسل
@@ -29,6 +31,10 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
   const ELEC_NAME = "الهندسة الكهربائية"; // يُكتب على بطاقات الكهرباء قبل القسم
   // كلمات تُعرَّف بها تخصصات الكهرباء (تُفحص في المفتاح والاسم والقسم والتخصص)
   const ELEC_WORDS = ["كهرب", "قدره", "تحكم", "اتصالات", "الكترون"];
+  const hasElecWord = (...v) => {
+    const t = nz(v.join(" "));
+    return ELEC_WORDS.some(w => t.includes(w));
+  };
   const isElec = k => {
     if (ELEC_KEYS.includes(k)) return true;
     const m = CFG && CFG.majors.find(m => m.k === k);
@@ -134,17 +140,21 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
   // بيانات البطاقة النهائية لطلب
   function cd(i) {
     const f = i.final || {};
-    const m = mjOf(i.major);
+    const mk = f.major || i.major;
+    const m = mjOf(mk);
+    const dept = f.dept ?? m.dept;
+    const spec = f.spec ?? m.spec;
     return {
       name:    f.name || i.name,
       id:      i.sid,
       program: f.program || i.program,
-      dept:    f.dept ?? m.dept,
-      spec:    f.spec ?? m.spec,
+      dept,
+      spec,
       level:   f.level || i.level,
       blood:   f.blood || i.blood,
       batch:   f.batch || (i.excel && i.excel.batch) || "",
-      elec:    isElec(f.major || i.major)
+      // كهرباء: من المفتاح أو من نص القسم/التخصص نفسه (لا يعتمد على إعدادات التخصصات)
+      elec:    isElec(mk) || hasElecWord(dept, spec)
     };
   }
 
@@ -522,6 +532,7 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
 
     function reqView(b) {
       const nOk = ITEMS.filter(FL.ok).length;
+      const nPd = ITEMS.filter(FL.pending).length;
       const nPr = ITEMS.filter(i => i.status === "printed" && i.photo).length;
 
       b.innerHTML = `
@@ -529,6 +540,7 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
         <div class="bar" style="flex-wrap:wrap;gap:8px">
           <select id="rf" style="${IS}">${Object.keys(FN).map(k => `<option value="${k}" ${k === F.st ? "selected" : ""}>${FN[k]} (${ITEMS.filter(FL[k]).length})</option>`).join("")}</select>
           <input id="rq" placeholder="بحث بالاسم أو الرقم" value="${esc(F.q)}" style="${IS}">
+          <button class="btn sm pri" id="rz" ${nPd ? "" : "disabled"}>⚡ مراجعة سريعة (${nPd})</button>
           <button class="btn sm pri" id="ra" ${nOk ? "" : "disabled"}>اعتماد كل المطابق (${nOk})</button>
           <button class="btn sm" id="rp" ${nPr ? "" : "disabled"}>حذف صور المطبوع (${nPr})</button>
         </div>
@@ -555,6 +567,12 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
 
       b.querySelector("#rf").onchange = e => { F.st = e.target.value; list(); };
       b.querySelector("#rq").oninput  = e => { F.q = e.target.value; list(); };
+
+      // الطلبات المختلفة أولًا ثم غير المقارَنة ثم المطابقة
+      b.querySelector("#rz").onclick = () => {
+        const rank = i => ({ diff: 0, missing: 1, ok: 2 }[i.chk] ?? 1);
+        quick(ITEMS.filter(FL.pending).sort((a, z) => rank(a) - rank(z)));
+      };
 
       b.querySelector("#ra").onclick = async () => {
         if (!await confirmBox("اعتماد المطابق؟", `سيُعتمد ${nOk} طلبًا تطابقت بياناته مع الإكسل.`, "اعتماد")) return;
@@ -677,6 +695,119 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
     }
 
 
+
+    /* ══════════ المراجعة السريعة: طلب واحد في كل شاشة، اعتماد بلمسة، والحفظ في الخلفية ══════════ */
+
+    const REASONS = ["الصورة غير واضحة", "الصورة غير مناسبة", "الاسم غير مطابق", "بيانات غير صحيحة"];
+
+    function quick(queue) {
+      if (!queue.length) return toast("لا توجد طلبات للمراجعة", "bad");
+
+      const host = document.getElementById("kov") || document.body;
+      const o = document.createElement("div");
+      o.className = "kq";
+      host.append(o);
+
+      let n = 0, okN = 0, rejN = 0, skipN = 0, fail = 0;
+      const jobs = [];
+
+      // الحفظ في الخلفية دون انتظار، والانتقال فورًا للطلب التالي
+      const send = (i, p, kind) => {
+        if (kind === "ok") okN++; else rejN++;
+        jobs.push(call("adminCardReqSave", { id: i.id, ...p }).catch(() => { fail++; }));
+        n++; step();
+      };
+
+      const close = () => {
+        document.removeEventListener("keydown", key);
+        o.remove();
+        Promise.allSettled(jobs).then(() => {
+          if (fail) toast("تعذّر حفظ " + fail + " طلبًا، راجعها من قائمة الطلبات.", "bad");
+          load();
+        });
+      };
+
+      const key = e => {
+        const i = queue[n];
+        if (!i || e.target.closest("input,select,textarea")) return;
+        if (e.key === "Enter") { e.preventDefault(); approve(i, curData); }
+        else if (e.key === "e" || e.key === "E") { if (i.excel) approve(i, matchData); }
+        else if (e.key === "s" || e.key === "S") { skipN++; n++; step(); }
+      };
+      document.addEventListener("keydown", key);
+
+      const approve = (i, build) => send(i, { action: "approve", data: build(i) }, "ok");
+
+      function step() {
+        if (n >= queue.length) {
+          o.innerHTML = `
+            <div class="kqw">
+              <div class="ok-big">✓</div>
+              <h3>انتهت المراجعة</h3>
+              <p class="sub" style="text-align:center">اعتُمد ${okN} · رُفض ${rejN} · تُخطّي ${skipN}</p>
+              <button class="btn pri" id="qd" style="width:100%">تم</button>
+            </div>`;
+          o.querySelector("#qd").onclick = close;
+          return;
+        }
+
+        const i = queue[n], x = i.excel;
+        if (queue[n + 1] && queue[n + 1].photo) new Image().src = queue[n + 1].photo; // تحميل مسبق للتالي
+
+        const R = (l, a, b, bad) => `
+          <div class="kqr${bad ? " kd" : ""}">
+            <span class="kl">${l}</span><span>${esc(a || "—")}</span><span>${x ? esc(b || "—") : "—"}</span>
+          </div>`;
+        const xm = x ? [x.dept, x.spec].filter(Boolean).join(" - ") : "";
+
+        o.innerHTML = `
+          <div class="kqw">
+            <div class="kqh"><button class="btn sm" id="qx">إغلاق</button><b>${n + 1} / ${queue.length}</b></div>
+            <div class="kqp">
+              <img src="${esc(i.photo || "")}" alt="" ${i.photo ? "" : "hidden"}>
+              <div class="who">
+                <b>${esc(i.name)}</b>
+                <span><bdi>${esc(i.sid)}</bdi> · ${i.program === "dip" ? "دبلوم" : "بكالريوس"}</span>
+                <div>${chkB(i)}</div>
+              </div>
+            </div>
+            <div class="list kqt">
+              <div class="kqr kh"><span class="kl"></span><span>الطلب</span><span>الإكسل</span></div>
+              ${R("الاسم", i.name, x && x.name, i.bad.includes("name"))}
+              ${R("التخصص", mjOf(i.major).t, xm, i.bad.includes("major"))}
+              ${R("المستوى", i.level, x && x.level, i.bad.includes("level"))}
+              ${R("الدم", i.blood, x && x.blood, !!(x && x.blood && x.blood !== i.blood))}
+            </div>
+            ${x ? "" : '<p class="sub">الرقم غير موجود في بيانات الدفعات.</p>'}
+            <div id="qa">
+              <button class="btn pri" id="qy" style="width:100%">اعتماد ↵</button>
+              <div class="row">
+                <button class="btn" id="qe" ${x ? "" : "disabled"}>اعتماد بالإكسل</button>
+                <button class="btn" id="qs">تخطي</button>
+                <button class="btn dng" id="qr">رفض</button>
+              </div>
+            </div>
+          </div>`;
+
+        o.querySelector("#qx").onclick = close;
+        o.querySelector("#qy").onclick = () => approve(i, curData);
+        o.querySelector("#qe").onclick = () => approve(i, matchData);
+        o.querySelector("#qs").onclick = () => { skipN++; n++; step(); };
+        o.querySelector("#qr").onclick = () => {
+          o.querySelector("#qa").innerHTML = `
+            <p class="sub">اختر سبب الرفض:</p>
+            <div class="row">${REASONS.map((r, k) => `<button class="btn dng" data-rs="${k}">${r}</button>`).join("")}</div>
+            <div class="row"><button class="btn" id="qc">إلغاء</button></div>`;
+          o.querySelectorAll("[data-rs]").forEach(b => {
+            b.onclick = () => send(i, { action: "reject", note: REASONS[+b.dataset.rs] }, "rej");
+          });
+          o.querySelector("#qc").onclick = step;
+        };
+      }
+
+      step();
+    }
+
     /* ══════════ التبويب 2: الدفعات (مطابقة واعتماد جماعي) ══════════ */
 
     function batchView(b) {
@@ -772,14 +903,14 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
         .map(i => ({ it: i, c: cd(i) }));
 
       // مجموعة الفرز: كل أقسام الكهرباء مجموعة واحدة
-      const grp = ({ it, c }) => isElec(it.final.major) ? "كهرباء" : (c.dept || "");
+      const grp = ({ c }) => c.elec ? "كهرباء" : (c.dept || "");
 
       const U = f => [...new Set(data.map(f).filter(Boolean))].sort((a, z) => String(a).localeCompare(String(z), "ar"));
 
       const L = data
         .filter(({ it, c }) =>
           (!P.pg || c.program === P.pg) &&
-          (!P.mj || (P.mj === ELEC ? isElec(it.final.major) : it.final.major === P.mj)) &&
+          (!P.mj || (P.mj === ELEC ? c.elec : it.final.major === P.mj)) &&
           (!P.lv || c.level === P.lv) &&
           (!P.b || c.batch === P.b))
         .sort((a, z) =>
@@ -991,7 +1122,8 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
       // حفظ
       g("#cs").onclick = e => busy(e.currentTarget, async () => {
         c.levels = c.levels.filter(x => nb(x.b) && x.l.trim()).map(x => ({ b: nb(x.b), l: x.l.trim() }));
-        c.majors = c.majors.filter(m => m.k && m.t);
+        c.majors = c.majors.filter(m => m.k && m.t)
+          .map(m => ({ ...m, spec: nz(m.spec) === nz(m.dept) ? "" : m.spec }));
         await call("adminCardCfgSave", { cfg: c });
         P.expT = 0;
         toast("حُفظت الإعدادات");
@@ -1075,6 +1207,24 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
     background:linear-gradient(90deg,var(--fill),transparent,var(--fill));background-size:200% 100%;animation:ksh 1.2s infinite linear}
   @keyframes ksh{to{background-position:-200% 0}}
 
+  #kov .kq{position:fixed;inset:0;z-index:1000;background:var(--bg);overflow:auto;
+    padding:calc(env(safe-area-inset-top,0px) + 14px) 16px calc(env(safe-area-inset-bottom,0px) + 24px)}
+  #kov .kqw{max-width:520px;margin:0 auto}
+  #kov .kqh{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  #kov .kqh b{font-size:15px;color:var(--t2)}
+  #kov .kqp{display:flex;gap:14px;align-items:center;margin-bottom:14px}
+  #kov .kqp img{width:120px;height:160px;object-fit:cover;border-radius:16px;background:var(--fill);box-shadow:0 8px 24px rgba(0,0,0,.2)}
+  #kov .kqt{margin-bottom:14px}
+  #kov .kqr{display:grid;grid-template-columns:64px 1fr 1fr;gap:8px;padding:10px 14px;border-bottom:.5px solid var(--bd);font-size:14px}
+  #kov .kqr:last-child{border-bottom:0}
+  #kov .kqr .kl{color:var(--t2);font-size:13px}
+  #kov .kqr.kh{font-size:12px;color:var(--t2);font-weight:600}
+  #kov .kqr.kd{background:color-mix(in srgb,var(--warn) 14%,transparent)}
+  #kov .kqr.kd span:not(.kl){color:var(--warn);font-weight:700}
+  #kov .ok-big{width:72px;height:72px;border-radius:50%;margin:40px auto 14px;display:grid;place-items:center;font-size:34px;
+    background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+  #kov .kqw h3{text-align:center;font-size:22px;margin-bottom:6px}
+
   dialog.kx{border:0;border-radius:22px;padding:18px;background:var(--bg);width:min(92vw,460px);max-height:88vh;
     box-shadow:0 20px 60px rgba(0,0,0,.35)}
   dialog.kx::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
@@ -1106,7 +1256,7 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
     o.style.cssText = "position:fixed;inset:0;z-index:999;background:var(--bg,var(--card,#fff));color:var(--t1,inherit);overflow:auto;padding:16px";
     o.innerHTML =
       '<div class="kbar">' +
-        '<h3>بطاقات الطلاب</h3>' +
+        '<h3>بطاقات الطلاب <small style="font-size:11px;font-weight:500;opacity:.5">' + VERSION + '</small></h3>' +
         '<button class="btn sm" id="kcx">إغلاق</button>' +
       '</div>' +
       '<div id="kbx"></div>';

@@ -280,20 +280,20 @@
     x.textAlign = "center";
     x.fillStyle = dk;
     [
-      [cf.l1, "700", 27, 52],
-      [cf.l2, "800", 33, 100],
-      [cf.l3, "700", 29, 146]
+      [cf.l1, "700", 29, 72],
+      [cf.l2, "800", 36, 126]
     ].forEach(([t, w, z, y]) => {
       if (!t) return;
       fit(x, t, 610, z, 16, w);
       x.fillText(t, W / 2, y);
     });
 
-    // القسم
+    // الكلية (بدل القسم) قبل بيانات الطالب
     x.textAlign = "right";
     x.fillStyle = dk;
-    x.font = "800 40px " + FF;
-    x.fillText(s.dept || "", W - 45, 238);
+    const college = cf.l3 || "كلية الهندسة والعمارة";
+    fit(x, college, W - 90, 40, 24, "800");
+    x.fillText(college, W - 45, 238);
 
     // الصفوف
     const deg = ((s.program === "dip" ? cf.dip : cf.bsc) + " " + (s.dept || "") + (s.spec ? " - " + s.spec : "")).trim();
@@ -889,7 +889,7 @@
       b.innerHTML = `
         ${T("l1", "السطر الأول (الوزارة)")}
         ${T("l2", "السطر الثاني (العمادة)")}
-        ${T("l3", "السطر الثالث (الكلية)")}
+        ${T("l3", "الكلية (تظهر فوق بيانات الطالب)")}
         ${T("bsc", "كلمة البكالريوس على البطاقة", 30)}
         ${T("dip", "كلمة الدبلوم على البطاقة", 30)}
         <div class="fld"><label>لون البطاقة</label><input data-c="color" type="color" value="${esc(c.color)}" style="${IS};width:100%;padding:2px"></div>

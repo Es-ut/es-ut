@@ -26,7 +26,15 @@
   // تخصصات الكهرباء: تُطبع دائمًا معًا (مفاتيح التخصصات في الإعدادات)
 const ELEC_KEYS = ["power", "control", "communications", "electronics"];
   const ELEC = "__elec";
-  const isElec = k => ELEC_KEYS.includes(k);
+  // كلمات تُعرَّف بها تخصصات الكهرباء (تُفحص في المفتاح والاسم والقسم والتخصص)
+  const ELEC_WORDS = ["كهرب", "قدره", "تحكم", "اتصالات", "الكترون"];
+  const isElec = k => {
+    if (ELEC_KEYS.includes(k)) return true;
+    const m = CFG && CFG.majors.find(m => m.k === k);
+    if (!m) return false;
+    const t = nz([m.k, m.t, m.dept, m.spec].join(" "));
+    return ELEC_WORDS.some(w => t.includes(w));
+  };
 
   const BLOODS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 
@@ -775,7 +783,7 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
         <p class="sub">تُرسم البطاقات في جهازك ولا تُخزَّن. كل صفحة A4 فيها 10 بطاقات بمقاس ${CW}×${CH} مم بعد القص، مع علامات قص.</p>
         <div class="fld"><label>الحالة</label><select data-p="st" style="${IS};width:100%"><option value="approved" ${P.st === "approved" ? "selected" : ""}>معتمد (لم يُطبع)</option><option value="printed" ${P.st === "printed" ? "selected" : ""}>مطبوع</option><option value="all" ${P.st === "all" ? "selected" : ""}>الكل</option></select></div>
         <div class="fld"><label>البرنامج</label>${so("pg", [["bsc", "بكالريوس"], ["dip", "دبلوم"]], "الكل")}</div>
-        <div class="fld"><label>التخصص</label>${so("mj", [...(CFG.majors.some(m => isElec(m.k)) ? [[ELEC, "⚡ الكهرباء (كل الأقسام معًا)"]] : []), ...CFG.majors.map(m => [m.k, m.t])], "الكل")}</div>
+        <div class="fld"><label>التخصص</label>${so("mj", [[ELEC, "⚡ الكهرباء (كل الأقسام معًا)"], ...CFG.majors.map(m => [m.k, m.t])], "الكل")}</div>
         <div class="fld"><label>المستوى</label>${so("lv", U(({ c }) => c.level).map(v => [v, v]), "الكل")}</div>
         <div class="fld"><label>الدفعة</label>${so("b", U(({ c }) => c.batch).map(v => [v, v]), "الكل")}</div>
         <div class="fld"><label>تاريخ الإصدار</label><input type="date" data-p="issue" value="${P.issue}" style="${IS};width:100%"></div>

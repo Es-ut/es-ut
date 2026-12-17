@@ -4,7 +4,7 @@
      1) الثوابت والإعدادات العامة
      ══════════════════════════════════════════════════════════════ */
 
-  const VERSION = "v7";
+  const VERSION = "v8";
 
   const FF = "Cairo,Tahoma,Arial,sans-serif";
 
@@ -29,6 +29,7 @@
 const ELEC_KEYS = ["power", "control", "communications", "electronics"];
   const ELEC = "__elec";
   const ELEC_NAME = "الهندسة الكهربائية"; // يُكتب على بطاقات الكهرباء قبل القسم
+  const ELEC_SUB = { power: "قدرة", control: "تحكم", communications: "اتصالات", electronics: "إلكترونيات" };
   // كلمات تُعرَّف بها تخصصات الكهرباء (تُفحص في المفتاح والاسم والقسم والتخصص)
   const ELEC_WORDS = ["كهرب", "قدره", "تحكم", "اتصالات", "الكترون"];
   const hasElecWord = (...v) => {
@@ -154,7 +155,9 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
       blood:   f.blood || i.blood,
       batch:   f.batch || (i.excel && i.excel.batch) || "",
       // كهرباء: من المفتاح أو من نص القسم/التخصص نفسه (لا يعتمد على إعدادات التخصصات)
-      elec:    isElec(mk) || hasElecWord(dept, spec)
+      elec:    isElec(mk) || hasElecWord(dept, spec),
+      majT:    m.t,                 // اسم التخصص من الإعدادات (احتياط للفرع)
+      majS:    ELEC_SUB[mk] || ""   // اسم الفرع من المفتاح (احتياط أخير)
     };
   }
 
@@ -325,9 +328,9 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
     const word = s.program === "dip" ? cf.dip : cf.bsc;
     let deg;
     if (s.elec) {
-      const sub = [s.spec, s.dept]
+      const sub = [s.spec, s.dept, s.majT, s.majS]
         .map(v => String(v || "").trim().replace(/^(ال)?هندسة\s*/, ""))
-        .find(v => v && !nz(v).includes("كهرب")) || "";
+        .find(v => v && /[\u0600-\u06FF]/.test(v) && !nz(v).includes("كهرب")) || "";
       deg = (word + " " + ELEC_NAME + (sub ? " - " + sub : "")).trim();
     } else {
       // لا يُكرَّر التخصص إن كان مطابقًا للقسم

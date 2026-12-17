@@ -4,7 +4,7 @@
      1) الثوابت والإعدادات العامة
      ══════════════════════════════════════════════════════════════ */
 
-  const VERSION = "v8";
+  const VERSION = "v9";
 
   const FF = "Cairo,Tahoma,Arial,sans-serif";
 
@@ -814,51 +814,91 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
     /* ══════════ التبويب 2: الدفعات (مطابقة واعتماد جماعي) ══════════ */
 
     function batchView(b) {
-      const pend = ITEMS.filter(i => i.status === "pending");
-      const groups = {};
-      pend.forEach(i => {
-        const k = (i.excel && i.excel.batch) || "";
-        (groups[k] = groups[k] || []).push(i);
-      });
-      const keys = Object.keys(groups).sort((a, z) => a.localeCompare(z, "ar"));
+      const BF = F.bs || "all";   // all | pend | done
+      const show = i => BF === "all" || (BF === "pend" ? i.status === "pending" : i.status !== "pending");
+      const mk0 = o => (o.i.final && o.i.final.major) || o.i.major;
 
-      b.innerHTML = `
-        <p class="sub">كل دفعة تعرض المتقدمين فيها. «مطابقة الدفعة» تُدخل بيانات الإكسل لكل طالب وتعتمده بزر واحد، و«اعتماد الكل» يعتمد الجميع ببياناتهم الحالية.</p>
-        <div id="bl">${keys.map((k, n) => {
-          const L = groups[k];
-          const nO = L.filter(i => i.chk === "ok").length;
-          const nD = L.filter(i => i.chk === "diff").length;
-          const nM = L.length - nO - nD;
-          const nX = L.filter(i => i.excel).length;
-          return `
+      // الكل: المراجَع وغير المراجَع، مجمّعين بالدفعة
+      const groups = {};
+      ITEMS.forEach(i => {
+        const c = cd(i);
+        (groups[c.batch || ""] = groups[c.batch || ""] || []).push({ i, c });
+      });
+      const keys = Object.keys(groups).sort((a, y) => (+nb(y) || 0) - (+nb(a) || 0) || a.localeCompare(y, "ar"));
+
+      const cnt = (L, st) => L.filter(o => o.i.status === st).length;
+      const sbd = L => [
+        ["pending", "بانتظار", "#d97706"], ["approved", "معتمد", "#16a34a"],
+        ["printed", "مطبوع", "#64748b"],   ["rejected", "مرفوض", "#dc2626"]
+      ].map(([st, t, col]) => cnt(L, st) ? badge(t + " " + cnt(L, st), col) : "").join("");
+
+      const lvOrder = [...CFG.lvb, ...CFG.lvd];
+      const lvRank = l => { const k = lvOrder.indexOf(l); return k < 0 ? 99 : k; };
+      const mjRank = k => { const n = CFG.majors.findIndex(m => m.k === k); return n < 0 ? 99 : n; };
+
+      const person = ({ i }) => `
+        <div class="rs" data-bid="${esc(i.id)}" style="cursor:pointer">
+          <div class="who">
+            <b>${esc(i.name)}</b>
+            <span><bdi>${esc(i.sid)}</bdi> · ${i.program === "dip" ? "دبلوم" : "بكالريوس"} · <bdi>${esc(i.blood)}</bdi></span>
+            ${i.excel ? `<span>الإكسل: ${esc(i.excel.name || "—")} · ${esc(i.excel.level || "—")}</span>` : ""}
+          </div>
+          ${chkB(i)}
+        </div>`;
+
+      const batchHtml = (k, n) => {
+        const L = groups[k];
+        const pend = L.filter(o => o.i.status === "pending");
+        const nX = pend.filter(o => o.i.excel).length;
+        const pct = Math.round((L.length - pend.length) / L.length * 100);
+
+        const levels = [...new Set(L.map(o => o.c.level || "—"))].sort((a, y) => lvRank(a) - lvRank(y));
+        const body = levels.map(lv => {
+          const LL = L.filter(o => (o.c.level || "—") === lv);
+          const mks = [...new Set(LL.map(mk0))].sort((a, y) => mjRank(a) - mjRank(y));
+          const rows = mks.map(mk => {
+            const M = LL.filter(o => mk0(o) === mk);
+            const V = M.filter(o => show(o.i));
+            if (!V.length) return "";
+            return `
+              <details class="km">
+                <summary><b>${esc(mjOf(mk).t)}</b><span class="kc">${M.length}</span>${sbd(M)}</summary>
+                <div class="list" style="margin-top:8px">${V.map(person).join("")}</div>
+              </details>`;
+          }).join("");
+          return rows ? `<div class="kl2">المستوى: ${esc(lv)} · ${LL.length} طلب</div>${rows}` : "";
+        }).join("");
+
+        return `
           <div class="kg">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <b>${k ? "الدفعة " + esc(k) : "بلا دفعة (غير موجود في الإكسل)"}</b>
-              <span class="sub" style="margin:0">${L.length} طلب</span>
+              <span class="sub" style="margin:0">${L.length} طلب · تمت مراجعة ${L.length - pend.length}</span>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
-              ${badge("مطابق " + nO, "#16a34a")}${badge("يختلف " + nD, "#d97706")}${badge("بلا مقارنة " + nM, "#2563eb")}
-            </div>
-            <details style="margin-bottom:8px">
-              <summary style="cursor:pointer">عرض بيانات الدفعة</summary>
-              <div class="list" style="margin-top:8px">${L.map(i => `
-                <div class="rs" data-bid="${esc(i.id)}" style="cursor:pointer">
-                  <div class="who">
-                    <b>${esc(i.name)}</b>
-                    <span><bdi>${esc(i.sid)}</bdi> · ${i.program === "dip" ? "دبلوم" : "بكالريوس"} · ${esc(mjOf(i.major).t)} · ${esc(i.level)} · <bdi>${esc(i.blood)}</bdi></span>
-                    ${i.excel ? `<span>الإكسل: ${esc(i.excel.name || "—")} · ${esc(i.excel.level || "—")}</span>` : ""}
-                  </div>
-                  ${chkB(i)}
-                </div>`).join("")}
-              </div>
+            <div class="kpb"><i style="width:${pct}%"></i></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${sbd(L)}</div>
+            <details>
+              <summary>عرض المستويات والتخصصات</summary>
+              ${body || '<div class="empty">لا توجد طلبات بهذا الفلتر.</div>'}
             </details>
             <div class="row">
-              <button class="btn pri" data-bm="${n}" ${nX ? "" : "disabled"}>مطابقة الدفعة واعتمادها (${nX})</button>
-              <button class="btn" data-ba="${n}">اعتماد الكل (${L.length})</button>
+              <button class="btn pri" data-bm="${n}" ${nX ? "" : "disabled"}>مطابقة المنتظر واعتماده (${nX})</button>
+              <button class="btn" data-ba="${n}" ${pend.length ? "" : "disabled"}>اعتماد كل المنتظر (${pend.length})</button>
             </div>
           </div>`;
-        }).join("") || '<div class="empty">لا توجد طلبات بانتظار المراجعة.</div>'}</div>
+      };
+
+      b.innerHTML = `
+        <p class="sub">كل دفعة بمستوياتها وتخصصاتها وحالة طلباتها (المراجَعة وغير المراجَعة). افتح أي تخصص لعرض طلابه، واضغط على الطالب لمراجعته.</p>
+        <div class="bar"><select id="bf" style="${IS}">
+          <option value="all" ${BF === "all" ? "selected" : ""}>كل الطلبات</option>
+          <option value="pend" ${BF === "pend" ? "selected" : ""}>غير المراجَع فقط</option>
+          <option value="done" ${BF === "done" ? "selected" : ""}>المراجَع فقط</option>
+        </select></div>
+        <div id="bl">${keys.map(batchHtml).join("") || '<div class="empty">لا توجد طلبات.</div>'}</div>
         <div class="sub" id="bst"></div>`;
+
+      b.querySelector("#bf").onchange = e => { F.bs = e.target.value; batchView(b); };
 
       b.querySelectorAll("[data-bid]").forEach(r => {
         r.onclick = () => review(ITEMS.find(i => i.id === r.dataset.bid));
@@ -866,15 +906,15 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
 
       b.querySelectorAll("[data-bm]").forEach(x => {
         x.onclick = () => {
-          const L = groups[keys[+x.dataset.bm]].filter(i => i.excel);
+          const L = groups[keys[+x.dataset.bm]].filter(o => o.i.status === "pending" && o.i.excel).map(o => o.i);
           bulkRun(b, L, matchData, "مطابقة الدفعة؟", `ستُدخل بيانات الإكسل لـ ${L.length} طالبًا ثم يُعتمدون. من لا يوجد في الإكسل يبقى كما هو.`);
         };
       });
 
       b.querySelectorAll("[data-ba]").forEach(x => {
         x.onclick = () => {
-          const L = groups[keys[+x.dataset.ba]];
-          bulkRun(b, L, curData, "اعتماد كل الدفعة؟", `سيُعتمد ${L.length} طلبًا ببياناتهم الحالية.`);
+          const L = groups[keys[+x.dataset.ba]].filter(o => o.i.status === "pending").map(o => o.i);
+          bulkRun(b, L, curData, "اعتماد كل المنتظر؟", `سيُعتمد ${L.length} طلبًا ببياناتهم الحالية.`);
         };
       });
     }
@@ -1227,6 +1267,13 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
   #kov .ok-big{width:72px;height:72px;border-radius:50%;margin:40px auto 14px;display:grid;place-items:center;font-size:34px;
     background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
   #kov .kqw h3{text-align:center;font-size:22px;margin-bottom:6px}
+
+  #kov .kl2{font-size:13px;font-weight:700;color:var(--t2);margin:14px 4px 6px}
+  #kov details.km{margin-bottom:8px;background:var(--fill);border-radius:12px;padding:8px 10px}
+  #kov details.km>summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--t1);font-size:14px;cursor:pointer}
+  #kov details.km>summary .kc{margin-inline-start:auto;font-size:12px;color:var(--t2)}
+  #kov .kpb{height:6px;border-radius:3px;background:var(--fill);overflow:hidden;margin:10px 0}
+  #kov .kpb i{display:block;height:100%;background:var(--ok);border-radius:3px;transition:width .4s}
 
   dialog.kx{border:0;border-radius:22px;padding:18px;background:var(--bg);width:min(92vw,460px);max-height:88vh;
     box-shadow:0 20px 60px rgba(0,0,0,.35)}

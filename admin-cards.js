@@ -4,7 +4,7 @@
      1) الثوابت والإعدادات العامة
      ══════════════════════════════════════════════════════════════ */
 
-  const VERSION = "v9";
+  const VERSION = "v10";
 
   const FF = "Cairo,Tahoma,Arial,sans-serif";
 
@@ -816,86 +816,93 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
     function batchView(b) {
       const BF = F.bs || "all";   // all | pend | done
       const show = i => BF === "all" || (BF === "pend" ? i.status === "pending" : i.status !== "pending");
-      const mk0 = o => (o.i.final && o.i.final.major) || o.i.major;
 
-      // الكل: المراجَع وغير المراجَع، مجمّعين بالدفعة
+      // التجميع حسب ما أدخله الطالب نفسه في الاستمارة: البرنامج ← المستوى ← التخصص
       const groups = {};
       ITEMS.forEach(i => {
-        const c = cd(i);
-        (groups[c.batch || ""] = groups[c.batch || ""] || []).push({ i, c });
+        const k = i.program + "|" + (i.level || "—");
+        (groups[k] = groups[k] || []).push(i);
       });
-      const keys = Object.keys(groups).sort((a, y) => (+nb(y) || 0) - (+nb(a) || 0) || a.localeCompare(y, "ar"));
 
-      const cnt = (L, st) => L.filter(o => o.i.status === st).length;
+      const lvOrder = [...CFG.lvb, ...CFG.lvd];
+      const lvRank = l => { const k = lvOrder.indexOf(l); return k < 0 ? 99 : k; };
+      const mjRank = k => { const n = CFG.majors.findIndex(m => m.k === k); return n < 0 ? 99 : n; };
+      const keys = Object.keys(groups).sort((a, y) => {
+        const [pa, la] = a.split("|"), [py, ly] = y.split("|");
+        return (pa === py ? 0 : pa === "bsc" ? -1 : 1) || lvRank(la) - lvRank(ly);
+      });
+
+      const cnt = (L, st) => L.filter(i => i.status === st).length;
       const sbd = L => [
         ["pending", "بانتظار", "#d97706"], ["approved", "معتمد", "#16a34a"],
         ["printed", "مطبوع", "#64748b"],   ["rejected", "مرفوض", "#dc2626"]
       ].map(([st, t, col]) => cnt(L, st) ? badge(t + " " + cnt(L, st), col) : "").join("");
 
-      const lvOrder = [...CFG.lvb, ...CFG.lvd];
-      const lvRank = l => { const k = lvOrder.indexOf(l); return k < 0 ? 99 : k; };
-      const mjRank = k => { const n = CFG.majors.findIndex(m => m.k === k); return n < 0 ? 99 : n; };
+      // قوائم الاعتماد الجماعي (المنتظر فقط) تُحفظ هنا وتُستدعى بالفهرس
+      const acts = [];
+      const btns = L => {
+        const pend = L.filter(i => i.status === "pending");
+        const nX = pend.filter(i => i.excel).length;
+        const n = acts.push(pend) - 1;
+        return `
+          <div class="row">
+            <button class="btn pri" data-bm="${n}" ${nX ? "" : "disabled"}>مطابقة المنتظر واعتماده (${nX})</button>
+            <button class="btn" data-ba="${n}" ${pend.length ? "" : "disabled"}>اعتماد كل المنتظر (${pend.length})</button>
+          </div>`;
+      };
 
-      const person = ({ i }) => `
+      const person = i => `
         <div class="rs" data-bid="${esc(i.id)}" style="cursor:pointer">
           <div class="who">
             <b>${esc(i.name)}</b>
-            <span><bdi>${esc(i.sid)}</bdi> · ${i.program === "dip" ? "دبلوم" : "بكالريوس"} · <bdi>${esc(i.blood)}</bdi></span>
+            <span><bdi>${esc(i.sid)}</bdi> · <bdi>${esc(i.blood)}</bdi></span>
             ${i.excel ? `<span>الإكسل: ${esc(i.excel.name || "—")} · ${esc(i.excel.level || "—")}</span>` : ""}
           </div>
           ${chkB(i)}
         </div>`;
 
-      const batchHtml = (k, n) => {
+      const groupHtml = k => {
         const L = groups[k];
-        const pend = L.filter(o => o.i.status === "pending");
-        const nX = pend.filter(o => o.i.excel).length;
-        const pct = Math.round((L.length - pend.length) / L.length * 100);
+        const [pg, lv] = k.split("|");
+        const pend = cnt(L, "pending");
+        const pct = Math.round((L.length - pend) / L.length * 100);
 
-        const levels = [...new Set(L.map(o => o.c.level || "—"))].sort((a, y) => lvRank(a) - lvRank(y));
-        const body = levels.map(lv => {
-          const LL = L.filter(o => (o.c.level || "—") === lv);
-          const mks = [...new Set(LL.map(mk0))].sort((a, y) => mjRank(a) - mjRank(y));
-          const rows = mks.map(mk => {
-            const M = LL.filter(o => mk0(o) === mk);
-            const V = M.filter(o => show(o.i));
-            if (!V.length) return "";
-            return `
-              <details class="km">
-                <summary><b>${esc(mjOf(mk).t)}</b><span class="kc">${M.length}</span>${sbd(M)}</summary>
-                <div class="list" style="margin-top:8px">${V.map(person).join("")}</div>
-              </details>`;
-          }).join("");
-          return rows ? `<div class="kl2">المستوى: ${esc(lv)} · ${LL.length} طلب</div>${rows}` : "";
+        const mks = [...new Set(L.map(i => i.major))].sort((a, y) => mjRank(a) - mjRank(y));
+        const rows = mks.map(mk => {
+          const M = L.filter(i => i.major === mk);
+          const V = M.filter(show);
+          if (!V.length) return "";
+          return `
+            <details class="km">
+              <summary><b>${esc(mjOf(mk).t)}</b><span class="kc">${M.length}</span>${sbd(M)}</summary>
+              <div class="list" style="margin-top:8px">${V.map(person).join("")}</div>
+              ${btns(M)}
+            </details>`;
         }).join("");
 
         return `
           <div class="kg">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <b>${k ? "الدفعة " + esc(k) : "بلا دفعة (غير موجود في الإكسل)"}</b>
-              <span class="sub" style="margin:0">${L.length} طلب · تمت مراجعة ${L.length - pend.length}</span>
+              <b>${pg === "dip" ? "دبلوم" : "بكالريوس"} · المستوى ${esc(lv)}</b>
+              <span class="sub" style="margin:0">${L.length} طلب · تمت مراجعة ${L.length - pend}</span>
             </div>
             <div class="kpb"><i style="width:${pct}%"></i></div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${sbd(L)}</div>
-            <details>
-              <summary>عرض المستويات والتخصصات</summary>
-              ${body || '<div class="empty">لا توجد طلبات بهذا الفلتر.</div>'}
-            </details>
-            <div class="row">
-              <button class="btn pri" data-bm="${n}" ${nX ? "" : "disabled"}>مطابقة المنتظر واعتماده (${nX})</button>
-              <button class="btn" data-ba="${n}" ${pend.length ? "" : "disabled"}>اعتماد كل المنتظر (${pend.length})</button>
-            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${sbd(L)}</div>
+            <div class="kl2" style="margin-top:0">التخصصات</div>
+            ${rows || '<div class="empty">لا توجد طلبات بهذا الفلتر.</div>'}
+            <div class="kl2">كل المستوى</div>
+            ${btns(L)}
           </div>`;
       };
 
       b.innerHTML = `
-        <p class="sub">كل دفعة بمستوياتها وتخصصاتها وحالة طلباتها (المراجَعة وغير المراجَعة). افتح أي تخصص لعرض طلابه، واضغط على الطالب لمراجعته.</p>
+        <p class="sub">الطلبات مرتبة حسب ما أدخله الطالب في الاستمارة: المستوى ثم التخصص، مع حالة كل طلب (المراجَع وغير المراجَع). افتح التخصص لعرض طلابه واضغط على الطالب لمراجعته.</p>
         <div class="bar"><select id="bf" style="${IS}">
           <option value="all" ${BF === "all" ? "selected" : ""}>كل الطلبات</option>
           <option value="pend" ${BF === "pend" ? "selected" : ""}>غير المراجَع فقط</option>
           <option value="done" ${BF === "done" ? "selected" : ""}>المراجَع فقط</option>
         </select></div>
-        <div id="bl">${keys.map(batchHtml).join("") || '<div class="empty">لا توجد طلبات.</div>'}</div>
+        <div id="bl">${keys.map(groupHtml).join("") || '<div class="empty">لا توجد طلبات.</div>'}</div>
         <div class="sub" id="bst"></div>`;
 
       b.querySelector("#bf").onchange = e => { F.bs = e.target.value; batchView(b); };
@@ -906,14 +913,14 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
 
       b.querySelectorAll("[data-bm]").forEach(x => {
         x.onclick = () => {
-          const L = groups[keys[+x.dataset.bm]].filter(o => o.i.status === "pending" && o.i.excel).map(o => o.i);
-          bulkRun(b, L, matchData, "مطابقة الدفعة؟", `ستُدخل بيانات الإكسل لـ ${L.length} طالبًا ثم يُعتمدون. من لا يوجد في الإكسل يبقى كما هو.`);
+          const L = acts[+x.dataset.bm].filter(i => i.excel);
+          bulkRun(b, L, matchData, "مطابقة المنتظر؟", `ستُدخل بيانات الإكسل لـ ${L.length} طالبًا ثم يُعتمدون. من لا يوجد في الإكسل يبقى كما هو.`);
         };
       });
 
       b.querySelectorAll("[data-ba]").forEach(x => {
         x.onclick = () => {
-          const L = groups[keys[+x.dataset.ba]].filter(o => o.i.status === "pending").map(o => o.i);
+          const L = acts[+x.dataset.ba];
           bulkRun(b, L, curData, "اعتماد كل المنتظر؟", `سيُعتمد ${L.length} طلبًا ببياناتهم الحالية.`);
         };
       });

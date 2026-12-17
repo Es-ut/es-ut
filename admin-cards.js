@@ -1,202 +1,231 @@
 (function(){
-if(!document.getElementById("add"))return;
-const LB={jspdf:"https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",JSZip:"https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",XLSX:"https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"};
-const lib=g=>window[g]?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement("script");s.src=LB[g];s.onload=ok;s.onerror=()=>no(new Error("تعذّر تحميل مكتبة مطلوبة، تحقق من الإنترنت."));document.head.append(s)});
+if(typeof CESS_SEC==="undefined")return;
+const FF="Cairo,Tahoma,Arial,sans-serif",W=1011,H=638,CW=85.6,CH=54,GX=8,GY=4,PART=100;
+const X0=(210-(2*CW+GX))/2,Y0=(297-(5*CH+4*GY))/2;
 const D=s=>String(s??"").replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776);
 const nb=s=>{const m=D(s).match(/(?:19|20)\d{2}|\d{2}/);return m?(m[0].length===2?"20"+m[0]:m[0]):""};
-const lvl=(c,b)=>{const k=nb(b),x=(c.levels||[]).find(y=>nb(y.b)===k);return x&&k?x.l:""};
-const fd=d=>d.getDate()+"/"+(d.getMonth()+1)+"/"+d.getFullYear();
+const nz=s=>String(s||"").replace(/\s+/g,"").replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه");
 const iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
-const bl=s=>{const x=D(s).toUpperCase().replace(/\s+/g,"").replace(/\+VE|POSITIVE|POS|موجب/g,"+").replace(/-VE|NEGATIVE|NEG|سالب/g,"-");const m=x.match(/^(AB|A|B|O)([+-])$/)||x.match(/^([+-])(AB|A|B|O)$/);return m?(/[+-]/.test(m[1])?m[2]+m[1]:m[1]+m[2]):""};
+const fd=d=>d.getDate()+"/"+(d.getMonth()+1)+"/"+d.getFullYear();
 const mix=(h,t,f)=>{const n=parseInt(h.slice(1),16),c=[n>>16,n>>8&255,n&255].map(v=>Math.round(v+(t-v)*f));return "rgb("+c.join(",")+")"};
-const FF="Cairo,Tahoma,Arial,sans-serif",W=1011,H=638,PS=80;
+const IS='height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--t1);font:inherit;min-width:0';
+const BLOODS=["A+","A-","B+","B-","AB+","AB-","O+","O-"];
+const ST={pending:"بانتظار المراجعة",approved:"معتمد",printed:"مطبوع",rejected:"مرفوض"};
+const BN={name:"الاسم",level:"المستوى",major:"التخصص"};
+const badge=(t,c)=>`<span class="badge" style="background:${c}22;color:${c}">${t}</span>`;
+let CFG=null,ITEMS=[],V="req",F={st:"pending",q:""},P={st:"approved",pg:"",mj:"",lv:"",b:"",issue:iso(new Date()),exp:"",expT:0,mark:1},LGK="",LGV=[];
+const addY=d=>{const x=new Date(d+"T00:00:00");x.setFullYear(x.getFullYear()+((CFG&&CFG.years)||5));return iso(x)};
+const mjOf=k=>CFG.majors.find(m=>m.k===k)||{k,t:k,dept:"",spec:""};
+const cd=i=>{const f=i.final||{},m=mjOf(i.major);return{name:f.name||i.name,id:i.sid,program:f.program||i.program,dept:f.dept??m.dept,spec:f.spec??m.spec,level:f.level||i.level,blood:f.blood||i.blood,batch:f.batch||(i.excel&&i.excel.batch)||""}};
+
+/* ===== الرسم ===== */
 const loadImg=u=>new Promise(r=>{const i=new Image();i.crossOrigin="anonymous";i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u});
 async function fonts(){
   if(!document.getElementById("cf")){const l=document.createElement("link");l.id="cf";l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap";document.head.append(l)}
   try{await Promise.all(["600","700","800"].map(w=>document.fonts.load(w+" 30px Cairo","اختبار")))}catch(e){}
 }
 function rr(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()}
-function fit(x,t,max,size,min,wt){let s=size;for(;;){x.font=wt+" "+s+"px "+FF;if(x.measureText(t).width<=max||s<=min)break;s-=2}return s}
-function draw(c,st,o){
-  const x=c.getContext("2d"),cf=o.cfg,dark=mix(cf.color,0,.62);
+function fit(x,t,max,size,min,wt){let s=size;for(;;){x.font=wt+" "+s+"px "+FF;if(x.measureText(t).width<=max||s<=min)break;s-=2}}
+function circ(x,im,cx,cy){if(!im)return;x.save();x.beginPath();x.arc(cx,cy,64,0,7);x.fillStyle="#fff";x.fill();x.clip();const k=Math.min(112/im.width,112/im.height);x.drawImage(im,cx-im.width*k/2,cy-im.height*k/2,im.width*k,im.height*k);x.restore()}
+function draw(c,s,o){
+  const x=c.getContext("2d"),cf=o.cfg,dk=mix(cf.color,0,.62);
   c.width=W;c.height=H;x.clearRect(0,0,W,H);x.direction="rtl";x.textAlign="right";
-  x.save();rr(x,0,0,W,H,38);x.clip();
+  x.save();rr(x,0,0,W,H,o.print?0:38);x.clip();
   x.fillStyle="#fff";x.fillRect(0,0,W,H);
-  if(o.logo){x.globalAlpha=.07;x.drawImage(o.logo,300,170,420,420*o.logo.height/o.logo.width);x.globalAlpha=1}
+  if(o.logo){x.globalAlpha=.07;x.drawImage(o.logo,300,190,420,420*o.logo.height/o.logo.width);x.globalAlpha=1}
   const g=x.createLinearGradient(0,0,W,0);g.addColorStop(0,mix(cf.color,255,.5));g.addColorStop(1,cf.color);x.fillStyle=g;x.fillRect(0,0,W,175);
-  x.save();x.beginPath();x.arc(W-105,88,64,0,7);x.fillStyle="#fff";x.fill();x.clip();
-  if(o.logo){const k=Math.min(112/o.logo.width,112/o.logo.height);x.drawImage(o.logo,W-105-o.logo.width*k/2,88-o.logo.height*k/2,o.logo.width*k,o.logo.height*k)}
-  x.restore();
-  x.fillStyle=dark;x.font="600 29px "+FF;x.fillText(cf.line1||"",W-190,76);x.font="800 37px "+FF;x.fillText(cf.line2||"",W-190,128);
-  x.fillStyle=dark;x.font="800 40px "+FF;x.fillText(st.dept||"",W-45,238);
-  const deg=((cf.degree||"")+" "+(st.dept||"")+(st.spec?" - "+st.spec:"")).trim();
-  const rows=[["الاسم :",st.name,"#111"],["الرقم الجامعي:",st.id,"#C4161C"],["التخصص:",deg,"#111"],["السنة الدراسية:",lvl(cf,st.batch)||"—","#111"],["فصيلة الدم :",st.blood||"—","#C4161C"]];
+  circ(x,o.logo2,105,88);circ(x,o.logo,W-105,88);
+  x.textAlign="center";x.fillStyle=dk;
+  [[cf.l1,"700",27,52],[cf.l2,"800",33,100],[cf.l3,"700",29,146]].forEach(([t,w,z,y])=>{if(!t)return;fit(x,t,610,z,16,w);x.fillText(t,W/2,y)});
+  x.textAlign="right";x.fillStyle=dk;x.font="800 40px "+FF;x.fillText(s.dept||"",W-45,238);
+  const deg=((s.program==="dip"?cf.dip:cf.bsc)+" "+(s.dept||"")+(s.spec?" - "+s.spec:"")).trim();
+  const rows=[["الاسم :",s.name,"#111"],["الرقم الجامعي:",s.id,"#C4161C"],["التخصص:",deg,"#111"],["السنة الدراسية:",s.level||"—","#111"],["فصيلة الدم :",s.blood||"—","#C4161C"]];
   let y=302;
-  rows.forEach(([l,v,col])=>{
-    x.font="600 27px "+FF;x.fillStyle="#444";x.fillText(l,W-45,y);
-    const rt=W-45-x.measureText(l).width-16;fit(x,v||"",rt-330,32,18,"700");x.fillStyle=col;x.fillText(v||"",rt,y);y+=60;
-  });
+  rows.forEach(([l,v,col])=>{x.font="600 27px "+FF;x.fillStyle="#444";x.fillText(l,W-45,y);const rt=W-45-x.measureText(l).width-16;fit(x,v||"",rt-330,32,18,"700");x.fillStyle=col;x.fillText(v||"",rt,y);y+=60});
   const bx=45,by=205,bw=255,bh=345;
-  x.save();rr(x,bx,by,bw,bh,22);x.clip();
+  x.save();rr(x,bx,by,bw,bh,o.print?0:22);x.clip();
   if(o.photo){const iw=o.photo.width,ih=o.photo.height,k=Math.max(bw/iw,bh/ih),w=iw*k,h=ih*k;x.drawImage(o.photo,bx-(w-bw)/2,by-(h-bh)*.2,w,h)}
   else{x.fillStyle="#e9ecef";x.fillRect(bx,by,bw,bh);x.fillStyle="#b9bfc5";x.beginPath();x.arc(bx+bw/2,by+bh*.38,bw*.2,0,7);x.fill();x.beginPath();x.ellipse(bx+bw/2,by+bh*.97,bw*.4,bh*.3,0,Math.PI,0);x.fill()}
-  x.restore();rr(x,bx,by,bw,bh,22);x.lineWidth=5;x.strokeStyle=mix(cf.color,0,.45);x.stroke();
+  x.restore();rr(x,bx,by,bw,bh,o.print?0:22);x.lineWidth=5;x.strokeStyle=mix(cf.color,0,.45);x.stroke();
   x.fillStyle="#ddd";x.fillRect(45,572,W-90,2);
   x.fillStyle="#333";x.font="600 24px "+FF;const t1="تاريخ الإصدار: "+fd(o.issue);x.fillText(t1,W-45,612);
   x.fillText("تاريخ الانتهاء: "+fd(o.expiry),W-45-x.measureText(t1).width-60,612);
-  x.restore();rr(x,2,2,W-4,H-4,36);x.lineWidth=4;x.strokeStyle="#cfd8c0";x.stroke();
+  x.restore();
+  if(!o.print){rr(x,2,2,W-4,H-4,36);x.lineWidth=4;x.strokeStyle="#cfd8c0";x.stroke()}
 }
-let DATA=[],CFG=null,PH=new Map(),sD="",sS="",sB="",issD=iso(new Date()),expD="",expT=false;
-const INP=x=>'style="height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--t1);font:inherit;min-width:0;'+(x||"")+'"';
-const scope=()=>DATA.filter(s=>(!sD||s.dept===sD)&&(!sS||s.spec===sS)&&(!sB||s.batch===sB)).sort((a,b)=>(a.dept||"").localeCompare(b.dept||"","ar")||nb(a.batch).localeCompare(nb(b.batch))||(a.name||"").localeCompare(b.name||"","ar"));
-const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>String(x).localeCompare(String(y),"ar"));
-const op=(a,v,ph)=>`<option value="">${ph}</option>`+a.map(x=>`<option ${x===v?"selected":""}>${esc(x)}</option>`).join("");
-async function getPhoto(s){
-  const e=PH.get(s.id);
-  try{
-    if(e){const b=e.f||await e.z.async("blob");return await createImageBitmap(b,{imageOrientation:"from-image"}).catch(()=>createImageBitmap(b))}
-    if(s.photo)return await loadImg(s.photo);
-  }catch(x){}
-  return null;
+async function opts(print){
+  const k=(CFG.logo||"")+"|"+(CFG.logo2||"");
+  if(k!==LGK){LGV=await Promise.all([CFG.logo?loadImg(CFG.logo):null,CFG.logo2?loadImg(CFG.logo2):null]);LGK=k}
+  return{cfg:CFG,logo:LGV[0],logo2:LGV[1],issue:new Date(P.issue+"T00:00:00"),expiry:new Date(P.exp+"T00:00:00"),print};
 }
-async function addPhotos(fs){
-  let n=0;const reg=(name,v)=>{const m=D(name.split("/").pop().replace(/\.[^.]+$/,"")).match(/\d{4,15}/);if(m){PH.set(m[0],v);n++}};
-  for(const f of fs){
-    if(/\.zip$/i.test(f.name)){await lib("JSZip");const z=await JSZip.loadAsync(f);z.forEach((p,en)=>{if(!en.dir&&/\.(jpe?g|png|webp|heic)$/i.test(p))reg(p,{z:en})})}
-    else if((f.type||"").startsWith("image/")||/\.(jpe?g|png|webp|heic)$/i.test(f.name))reg(f.name,{f});
+const getPhoto=i=>i.photo?loadImg(i.photo):Promise.resolve(null);
+const marks=(p,x,y)=>{p.setDrawColor(0);p.setLineWidth(.12);[[x,y,-1,-1],[x+CW,y,1,-1],[x,y+CH,-1,1],[x+CW,y+CH,1,1]].forEach(([a,b,sx,sy])=>{p.line(a+sx*.6,b,a+sx*2.8,b);p.line(a,b+sy*.6,a,b+sy*2.8)})};
+const lib=()=>window.jspdf?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";s.onload=ok;s.onerror=()=>no(new Error("تعذّر تحميل مكتبة PDF، تحقق من الإنترنت."));document.head.append(s)});
+
+/* ===== القسم ===== */
+CESS_SEC.cards=function(el){
+  const q=s=>el.querySelector(s);
+  async function load(){
+    el.innerHTML='<div class="list"><div class="sk"></div><div class="sk"></div></div>';
+    try{const d=await call("adminCardReqList");CFG=d.cfg;ITEMS=d.items}catch(e){el.innerHTML=`<div class="list"><div class="empty">${esc(e.message)}</div></div>`;return}
+    if(!P.expT)P.exp=addY(P.issue);
+    shell();
   }
-  return n;
-}
-async function bloodRead(file){
-  await lib("XLSX");const buf=await file.arrayBuffer();let wb;
-  if(/\.csv$/i.test(file.name)){let t=new TextDecoder("utf-8").decode(buf);if(t.includes("\ufffd"))t=new TextDecoder("windows-1256").decode(buf);wb=XLSX.read(t,{type:"string"})}else wb=XLSX.read(buf,{type:"array"});
-  const items=[];
-  for(const n of wb.SheetNames){
-    const R=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:"",blankrows:false}).map(r=>r.map(v=>D(typeof v==="number"?String(v):v).trim()));
-    const Wd=Math.max(0,...R.slice(0,60).map(r=>r.length));let ic=-1,bc=-1,bs=0,is=0;
-    for(let j=0;j<Wd;j++){
-      const v=R.map(r=>r[j]||"").filter(Boolean).slice(0,300);if(v.length<2)continue;
-      const ir=v.filter(q=>/^\d{5,15}(\.0+)?$/.test(q.replace(/[\s-]/g,""))).length/v.length,br=v.filter(q=>bl(q)).length/v.length;
-      const hd=R.slice(0,40).some(r=>/رقم|id|no\b/i.test(r[j]||""))?.3:0;
-      if(ir>=.5&&ir+hd>is){is=ir+hd;ic=j}
-      if(br>=.5&&br>bs){bs=br;bc=j}
-    }
-    if(ic<0||bc<0)continue;
-    R.forEach(r=>{const id=(r[ic]||"").replace(/[\s-]/g,"").replace(/\.0+$/,""),b=bl(r[bc]||"");if(/^\d{4,15}$/.test(id)&&b)items.push({student_id:id,blood:b})});
+  function shell(){
+    el.innerHTML='<div class="seg" id="tb"><button data-v="req">الطلبات</button><button data-v="prod">الإنتاج</button><button data-v="cfg">الإعدادات</button></div><div id="bd" style="margin-top:12px"></div>';
+    el.querySelectorAll("#tb button").forEach(b=>{b.classList.toggle("on",b.dataset.v===V);b.onclick=()=>{V=b.dataset.v;shell()}});
+    ({req:reqView,prod:prodView,cfg:cfgView})[V](q("#bd"));
   }
-  return items;
-}
-async function open(){
-  modal('<h3>🪪 بطاقات الطلاب</h3><div class="sub">جارٍ تحميل البيانات...</div>');
-  try{const d=await call("adminCardData");DATA=d.students;CFG=d.cfg}catch(e){dlg.close();return toast(e.message,"bad")}
-  if(!expT){const x=new Date(issD+"T00:00:00");x.setFullYear(x.getFullYear()+(CFG.years||5));expD=iso(x)}
-  view();
-}
-function view(){
-  modal(`<h3>🪪 بطاقات الطلاب</h3><p class="sub">تُرسم البطاقات في جهازك عند الطلب ولا تُخزَّن في الموقع، ويمكن إنتاجها من جديد في أي وقت. وصور الطلاب تبقى في جهازك ولا تُرفع.</p>
-  <div class="fld"><label>القسم</label><select id="k1" ${INP("width:100%")}></select></div>
-  <div class="fld"><label>التخصص</label><select id="k2" ${INP("width:100%")}></select></div>
-  <div class="fld"><label>الدفعة</label><select id="k3" ${INP("width:100%")}></select></div>
-  <div class="fld"><label>تاريخ الإصدار</label><input id="k4" type="date" value="${issD}" ${INP("width:100%")}></div>
-  <div class="fld"><label>تاريخ الانتهاء</label><input id="k5" type="date" value="${expD}" ${INP("width:100%")}></div>
-  <div class="fld"><label>صور الطلاب (اختياري)</label><label class="btn" style="width:100%;height:44px;cursor:pointer">اختيار صور أو ملف ZIP<input type="file" id="k6" accept="image/*,.zip" multiple hidden></label><div class="sub" id="k7" style="margin-top:6px">سمِّ كل صورة برقم الطالب الجامعي، مثل 11443546.jpg، والمطابقة تلقائية.</div></div>
-  <div class="row" style="margin-top:0"><label class="btn" style="cursor:pointer">فصيلة الدم من Excel<input type="file" id="k8" accept=".xlsx,.xls,.csv" hidden></label><button class="btn" id="k9">إعدادات البطاقة</button></div>
-  <div class="sub" id="kn" style="margin-top:12px"></div>
-  <canvas id="kv" style="width:100%;border-radius:14px;border:1px solid var(--bd);background:#fff"></canvas>
-  <div id="kparts" style="margin-top:10px"></div><div class="sub" id="kst"></div>
-  <div class="row"><button class="btn" id="kx">إغلاق</button></div>`);
-  const q=s=>dlg.querySelector(s);
-  q("#kx").onclick=()=>dlg.close();
-  const fill=()=>{q("#k1").innerHTML=op(uniq(DATA.map(s=>s.dept)),sD,"كل الأقسام");q("#k2").innerHTML=op(uniq(DATA.filter(s=>!sD||s.dept===sD).map(s=>s.spec)),sS,"كل التخصصات");q("#k3").innerHTML=op(uniq(DATA.filter(s=>(!sD||s.dept===sD)&&(!sS||s.spec===sS)).map(s=>s.batch)),sB,"كل الدفعات")};
-  fill();refresh();
-  dlg.onchange=async e=>{
-    const t=e.target;
-    if(t.id==="k1"){sD=t.value;sS="";sB="";fill();refresh()}
-    else if(t.id==="k2"){sS=t.value;sB="";fill();refresh()}
-    else if(t.id==="k3"){sB=t.value;refresh()}
-    else if(t.id==="k4"){issD=t.value;if(!expT){const x=new Date(issD+"T00:00:00");x.setFullYear(x.getFullYear()+(CFG.years||5));expD=iso(x);q("#k5").value=expD}refresh()}
-    else if(t.id==="k5"){expD=t.value;expT=true;refresh()}
-    else if(t.id==="k6"){try{const n=await addPhotos([...t.files]);t.value="";toast("طابقنا "+n+" صورة");refresh()}catch(err){toast(err.message,"bad")}}
-    else if(t.id==="k8"){
-      const f=t.files[0];t.value="";if(!f)return;
+
+  /* ---- الطلبات ---- */
+  const FL={all:()=>1,pending:i=>i.status==="pending",ok:i=>i.status==="pending"&&i.chk==="ok",diff:i=>i.status==="pending"&&i.chk==="diff",missing:i=>i.status==="pending"&&i.chk==="missing",approved:i=>i.status==="approved",printed:i=>i.status==="printed",rejected:i=>i.status==="rejected"};
+  const FN={all:"الكل",pending:"بانتظار المراجعة",ok:"مطابق للإكسل",diff:"يختلف عن الإكسل",missing:"غير موجود/بلا مقارنة",approved:"معتمد",printed:"مطبوع",rejected:"مرفوض"};
+  const chkB=i=>i.status!=="pending"?badge(ST[i.status],{approved:"#16a34a",printed:"#64748b",rejected:"#dc2626"}[i.status]):i.chk==="ok"?badge("مطابق","#16a34a"):i.chk==="diff"?badge("يختلف: "+i.bad.map(k=>BN[k]).join("، "),"#d97706"):badge("بلا مقارنة","#2563eb");
+  function reqView(b){
+    const nOk=ITEMS.filter(FL.ok).length,nPr=ITEMS.filter(i=>i.status==="printed"&&i.photo).length;
+    b.innerHTML=`<p class="sub">تصل الطلبات من صفحة الطلب وتُقارن تلقائيًا ببيانات الدفعات في «الطلاب والتفعيل». اعتمد الطلب لتدخل بياناته في الإنتاج.</p>
+    <div class="bar" style="flex-wrap:wrap;gap:8px"><select id="rf" style="${IS}">${Object.keys(FN).map(k=>`<option value="${k}" ${k===F.st?"selected":""}>${FN[k]} (${ITEMS.filter(FL[k]).length})</option>`).join("")}</select><input id="rq" placeholder="بحث بالاسم أو الرقم" value="${esc(F.q)}" style="${IS}"><button class="btn sm pri" id="ra" ${nOk?"":"disabled"}>اعتماد كل المطابق (${nOk})</button><button class="btn sm" id="rp" ${nPr?"":"disabled"}>حذف صور المطبوع (${nPr})</button></div>
+    <div class="list" id="rl"></div>`;
+    const list=()=>{
+      const t=D(F.q).trim().toLowerCase(),L=ITEMS.filter(FL[F.st]).filter(i=>!t||(i.name+" "+i.sid).toLowerCase().includes(t));
+      b.querySelector("#rl").innerHTML=L.slice(0,200).map(i=>`<div class="rs" data-id="${esc(i.id)}" style="cursor:pointer"><img src="${esc(i.photo||"")}" alt="" style="width:44px;height:58px;object-fit:cover;border-radius:8px;background:#e9ecef" ${i.photo?"":"hidden"}><div class="who"><b>${esc(i.name)}</b><span><bdi>${esc(i.sid)}</bdi> · ${i.program==="dip"?"دبلوم":"بكالريوس"} · ${esc(mjOf(i.major).t)} · ${esc(i.level)} · <bdi>${esc(i.blood)}</bdi></span></div>${chkB(i)}</div>`).join("")||'<div class="empty">لا توجد طلبات.</div>';
+      b.querySelectorAll("[data-id]").forEach(r=>r.onclick=()=>review(ITEMS.find(i=>i.id===r.dataset.id)));
+    };
+    b.querySelector("#rf").onchange=e=>{F.st=e.target.value;list()};
+    b.querySelector("#rq").oninput=e=>{F.q=e.target.value;list()};
+    b.querySelector("#ra").onclick=async()=>{
+      if(!await confirmBox("اعتماد المطابق؟",`سيُعتمد ${nOk} طلبًا تطابقت بياناته مع الإكسل.`,"اعتماد"))return;
+      try{const r=await call("adminCardReqBulk",{action:"approve_ok"});toast("اعتُمد "+r.n+" طلبًا");load()}catch(e){toast(e.message,"bad")}
+    };
+    b.querySelector("#rp").onclick=async()=>{
+      if(!await confirmBox("حذف صور المطبوع؟","تُحذف صور الطلبات المطبوعة من التخزين لتوفير المساحة، وتبقى بياناتها.","حذف",true))return;
+      try{const r=await call("adminCardReqBulk",{action:"purge"});toast("حُذفت "+r.n+" صورة");load()}catch(e){toast(e.message,"bad")}
+    };
+    list();
+  }
+  function review(i){
+    const x=i.excel,B=k=>i.bad.includes(k)?" ⚠️":"";
+    const cur=i.final||{name:i.name,program:i.program,major:i.major,level:i.level,blood:i.blood};
+    const cdp=cur.dept??mjOf(cur.major).dept,csp=cur.spec??mjOf(cur.major).spec;
+    const lvO=(p,v)=>(p==="dip"?CFG.lvd:CFG.lvb).map(o=>`<option ${o===v?"selected":""}>${esc(o)}</option>`).join("");
+    modal(`<h3>مراجعة الطلب</h3>
+    <div style="display:flex;gap:12px;margin-bottom:10px"><img src="${esc(i.photo||"")}" alt="" style="width:110px;height:147px;object-fit:cover;border-radius:12px;background:#e9ecef" ${i.photo?"":"hidden"}>
+    <div class="sub" style="flex:1;margin:0">الرقم الجامعي: <bdi><b>${esc(i.sid)}</b></bdi><br>${x?`<b>بيانات الإكسل:</b><br>الاسم: ${esc(x.name||"—")}<br>الدفعة: ${esc(x.batch||"—")} ← المستوى: ${esc(x.level||"—")}<br>القسم: ${esc(x.dept||"—")} · التخصص: ${esc(x.spec||"—")}<br>الدم: ${esc(x.blood||"—")}`:'<span class="bad">الرقم غير موجود في بيانات الدفعات.</span>'}${i.note?`<br>سبب الرفض: ${esc(i.note)}`:""}</div></div>
+    <div class="fld"><label>الاسم${B("name")}</label><input id="yn" value="${esc(cur.name)}"></div>
+    <div class="fld"><label>البرنامج</label><select id="yg"><option value="bsc" ${cur.program==="bsc"?"selected":""}>بكالريوس</option><option value="dip" ${cur.program==="dip"?"selected":""}>دبلوم</option></select></div>
+    <div class="fld"><label>التخصص${B("major")}</label><select id="ym">${CFG.majors.map(m=>`<option value="${esc(m.k)}" ${m.k===cur.major?"selected":""}>${esc(m.t)}</option>`).join("")}</select></div>
+    <div class="fld"><label>القسم على البطاقة (نص مخصص)</label><input id="yq" value="${esc(cdp)}"></div>
+    <div class="fld"><label>التخصص على البطاقة (نص مخصص، اتركه فارغًا إن لم يوجد)</label><input id="ys" value="${esc(csp)}"></div>
+    <div class="fld"><label>المستوى${B("level")}</label><select id="yl">${lvO(cur.program,cur.level)}</select></div>
+    <div class="fld"><label>فصيلة الدم</label><select id="yb">${BLOODS.map(o=>`<option ${o===cur.blood?"selected":""}>${o}</option>`).join("")}</select></div>
+    <div class="fld"><label>سبب الرفض (عند الرفض فقط)</label><input id="yo" value="${esc(i.note||"")}" placeholder="مثال: الصورة غير واضحة"></div>
+    <div class="row"><button class="btn pri" id="ya">اعتماد</button><button class="btn" id="yx" ${x?"":"disabled"}>استخدام بيانات الإكسل</button></div>
+    <div class="row"><button class="btn dng" id="yr">رفض</button><button class="btn" id="yp">إعادة للمراجعة</button><button class="btn dng" id="yd">حذف</button><button class="btn" id="yc">إغلاق</button></div>`);
+    const g=s=>dlg.querySelector(s);
+    g("#yg").onchange=()=>{g("#yl").innerHTML=lvO(g("#yg").value,"")};
+    g("#ym").onchange=()=>{const m=mjOf(g("#ym").value);g("#yq").value=m.dept;g("#ys").value=m.spec};
+    g("#yx").onclick=()=>{
+      if(x.name)g("#yn").value=x.name;
+      const m=CFG.majors.find(m=>(x.dept||x.spec)&&nz(m.dept)===nz(x.dept)&&nz(m.spec)===nz(x.spec));if(m)g("#ym").value=m.k;
+      if(x.dept||x.spec){g("#yq").value=x.dept;g("#ys").value=x.spec}
+      if([...g("#yl").options].some(o=>o.value===x.level))g("#yl").value=x.level;
+      if(BLOODS.includes(x.blood))g("#yb").value=x.blood;
+    };
+    const run=(btn,p,msg)=>busy(btn,async()=>{await call("adminCardReqSave",{id:i.id,...p});dlg.close();toast(msg);load()});
+    g("#ya").onclick=e=>run(e.currentTarget,{action:"approve",data:{name:g("#yn").value.trim(),program:g("#yg").value,major:g("#ym").value,level:g("#yl").value,blood:g("#yb").value,dept:g("#yq").value.trim(),spec:g("#ys").value.trim()}},"تم الاعتماد");
+    g("#yr").onclick=e=>run(e.currentTarget,{action:"reject",note:g("#yo").value},"تم الرفض");
+    g("#yp").onclick=e=>run(e.currentTarget,{action:"reopen"},"أُعيد للمراجعة");
+    g("#yd").onclick=async()=>{dlg.close();if(!await confirmBox("حذف الطلب؟","سيُحذف الطلب وصورته نهائيًا.","حذف",true))return;try{await call("adminCardReqDelete",{id:i.id});toast("تم الحذف");load()}catch(e){toast(e.message,"bad")}};
+    g("#yc").onclick=()=>dlg.close();
+  }
+
+  /* ---- الإنتاج ---- */
+  function prodView(b){
+    const data=ITEMS.filter(i=>i.final&&(P.st==="all"?1:i.status===P.st)).map(i=>({it:i,c:cd(i)}));
+    const U=f=>[...new Set(data.map(f).filter(Boolean))].sort((a,z)=>String(a).localeCompare(String(z),"ar"));
+    const L=data.filter(({it,c})=>(!P.pg||c.program===P.pg)&&(!P.mj||it.final.major===P.mj)&&(!P.lv||c.level===P.lv)&&(!P.b||c.batch===P.b))
+      .sort((a,z)=>(a.c.dept||"").localeCompare(z.c.dept||"","ar")||(a.c.spec||"").localeCompare(z.c.spec||"","ar")||(a.c.level||"").localeCompare(z.c.level||"","ar")||(a.c.name||"").localeCompare(z.c.name||"","ar"));
+    const so=(k,a,ph)=>`<select data-p="${k}" style="${IS};width:100%"><option value="">${ph}</option>${a.map(([v,t])=>`<option value="${esc(v)}" ${v===P[k]?"selected":""}>${esc(t)}</option>`).join("")}</select>`;
+    const parts=Math.ceil(L.length/PART);
+    b.innerHTML=`<p class="sub">تُرسم البطاقات في جهازك ولا تُخزَّن. كل صفحة A4 فيها 10 بطاقات بمقاس ${CW}×${CH} مم بعد القص، مع علامات قص.</p>
+    <div class="fld"><label>الحالة</label><select data-p="st" style="${IS};width:100%"><option value="approved" ${P.st==="approved"?"selected":""}>معتمد (لم يُطبع)</option><option value="printed" ${P.st==="printed"?"selected":""}>مطبوع</option><option value="all" ${P.st==="all"?"selected":""}>الكل</option></select></div>
+    <div class="fld"><label>البرنامج</label>${so("pg",[["bsc","بكالريوس"],["dip","دبلوم"]],"الكل")}</div>
+    <div class="fld"><label>التخصص</label>${so("mj",CFG.majors.map(m=>[m.k,m.t]),"الكل")}</div>
+    <div class="fld"><label>المستوى</label>${so("lv",U(({c})=>c.level).map(v=>[v,v]),"الكل")}</div>
+    <div class="fld"><label>الدفعة</label>${so("b",U(({c})=>c.batch).map(v=>[v,v]),"الكل")}</div>
+    <div class="fld"><label>تاريخ الإصدار</label><input type="date" data-p="issue" value="${P.issue}" style="${IS};width:100%"></div>
+    <div class="fld"><label>تاريخ الانتهاء</label><input type="date" data-p="exp" value="${P.exp}" style="${IS};width:100%"></div>
+    <div class="sub"><b>${L.length}</b> بطاقة · ${Math.ceil(L.length/10)} صفحة A4</div>
+    <canvas id="kv" style="width:100%;border-radius:14px;border:1px solid var(--bd);background:#fff;margin:8px 0" ${L.length?"":"hidden"}></canvas>
+    <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="km" ${P.mark?"checked":""}> تعليم الطلبات كـ«مطبوع» بعد إنشاء الملف</label>
+    <div id="kp">${Array.from({length:parts},(_,k)=>`<div class="rs" style="padding:8px 0"><div class="who"><b>الجزء ${k+1}</b><span>البطاقات ${k*PART+1} – ${Math.min(L.length,(k+1)*PART)}</span></div><button class="btn sm pri" data-pt="${k}">إنشاء PDF</button></div>`).join("")||'<div class="empty">لا توجد بطاقات معتمدة في هذه الفئة.</div>'}</div><div class="sub" id="kst"></div>`;
+    b.querySelectorAll("[data-p]").forEach(s=>s.onchange=()=>{P[s.dataset.p]=s.value;if(s.dataset.p==="issue"&&!P.expT)P.exp=addY(s.value);if(s.dataset.p==="exp")P.expT=1;prodView(b)});
+    b.querySelector("#km").onchange=e=>{P.mark=e.target.checked?1:0};
+    b.querySelectorAll("[data-pt]").forEach(x=>x.onclick=()=>gen(L.slice(+x.dataset.pt*PART,(+x.dataset.pt+1)*PART),+x.dataset.pt+1,x,b));
+    if(L.length)fonts().then(async()=>{const c=b.querySelector("#kv");if(c)draw(c,L[0].c,{...await opts(false),photo:await getPhoto(L[0].it)})});
+  }
+  async function gen(list,k,btn,b){
+    await busy(btn,async()=>{
+      await Promise.all([lib(),fonts()]);
+      const{jsPDF}=window.jspdf,pdf=new jsPDF({unit:"mm",format:"a4"}),c=document.createElement("canvas"),O=await opts(true),st=b.querySelector("#kst");
+      let miss=0;
+      for(let n=0;n<list.length;n++){
+        if(n&&n%10===0)pdf.addPage();
+        const pos=n%10,x=X0+(pos%2)*(CW+GX),y=Y0+Math.floor(pos/2)*(CH+GY),ph=await getPhoto(list[n].it);
+        if(list[n].it.photo&&!ph)miss++;
+        draw(c,list[n].c,{...O,photo:ph});
+        pdf.addImage(c.toDataURL("image/jpeg",.92),"JPEG",x,y,CW,CH);marks(pdf,x,y);
+        if(n%5===4){st.textContent="جارٍ الإنشاء... "+(n+1)+" / "+list.length;await new Promise(r=>setTimeout(r))}
+      }
+      pdf.save("student-cards-part-"+k+".pdf");st.textContent="";
+      if(miss)toast("تعذّر تحميل "+miss+" صورة. حدّث الصفحة وأعد المحاولة.","bad");else toast("تم إنشاء الجزء "+k);
+      if(P.mark&&!miss){try{await call("adminCardReqBulk",{action:"printed",ids:list.map(x=>x.it.id)});load()}catch(e){toast(e.message,"bad")}}
+    });
+  }
+
+  /* ---- الإعدادات ---- */
+  function cfgView(b){
+    const c=JSON.parse(JSON.stringify(CFG)),T=(k,l,m)=>`<div class="fld"><label>${l}</label><input data-c="${k}" value="${esc(c[k]||"")}" maxlength="${m||80}"></div>`;
+    const lvr=()=>c.levels.map((x,i)=>`<div style="display:flex;gap:6px;margin-bottom:6px"><input data-lb="${i}" placeholder="الدفعة" value="${esc(x.b)}" style="flex:0 0 90px"><input data-ll="${i}" placeholder="المستوى" value="${esc(x.l)}" style="flex:1"><button class="btn sm dng" data-ld="${i}">×</button></div>`).join("");
+    const mjr=()=>c.majors.map((m,i)=>`<div style="border:1px solid var(--bd);border-radius:10px;padding:8px;margin-bottom:6px"><div style="display:flex;gap:6px;margin-bottom:6px"><input data-mk="${i}" placeholder="مفتاح إنجليزي" value="${esc(m.k)}" dir="ltr" style="flex:0 0 120px"><input data-mt="${i}" placeholder="الاسم في الاستمارة" value="${esc(m.t)}" style="flex:1"><button class="btn sm dng" data-md="${i}">×</button></div><div style="display:flex;gap:6px"><input data-mdp="${i}" placeholder="القسم على البطاقة" value="${esc(m.dept)}" style="flex:1"><input data-msp="${i}" placeholder="التخصص (اختياري)" value="${esc(m.spec)}" style="flex:1"></div></div>`).join("");
+    const lg=(k,l)=>`<div class="fld"><label>${l}</label><div style="display:flex;gap:10px;align-items:center"><img id="im-${k}" alt="" style="width:64px;height:64px;object-fit:contain;border:1px solid var(--bd);border-radius:12px;background:#fff" ${c[k]?`src="${esc(c[k])}"`:"hidden"}><label class="btn" style="cursor:pointer">رفع<input type="file" data-lg="${k}" accept="image/*" hidden></label></div></div>`;
+    b.innerHTML=`${T("l1","السطر الأول (الوزارة)")}${T("l2","السطر الثاني (العمادة)")}${T("l3","السطر الثالث (الكلية)")}${T("bsc","كلمة البكالريوس على البطاقة",30)}${T("dip","كلمة الدبلوم على البطاقة",30)}
+    <div class="fld"><label>لون البطاقة</label><input data-c="color" type="color" value="${esc(c.color)}" style="${IS};width:100%;padding:2px"></div>
+    <div class="fld"><label>مدة الصلاحية (سنوات)</label><input data-c="years" type="number" min="1" max="15" value="${c.years}"></div>
+    ${lg("logo","شعار الجامعة (يمين البطاقة، PNG شفاف يُفضَّل)")}${lg("logo2","شعار وزارة التعليم العالي (يسار البطاقة)")}
+    <div class="fld"><label>مستويات البكالريوس (افصل بفاصلة)</label><input data-cl="lvb" value="${esc(c.lvb.join("، "))}"></div>
+    <div class="fld"><label>مستويات الدبلوم (افصل بفاصلة)</label><input data-cl="lvd" value="${esc(c.lvd.join("، "))}"></div>
+    <div class="fld"><label>التخصصات (الاستمارة ← ما يُكتب على البطاقة)</label><div id="cm">${mjr()}</div><button class="btn sm" id="cma">+ تخصص</button></div>
+    <div class="fld"><label>المستوى حسب الدفعة (للمقارنة مع الإكسل)</label><div id="cl">${lvr()}</div><button class="btn sm" id="cla">+ دفعة</button></div>
+    <div class="row"><button class="btn pri" id="cs">حفظ</button></div>`;
+    const g=s=>b.querySelector(s),rl=()=>{g("#cl").innerHTML=lvr()},rm=()=>{g("#cm").innerHTML=mjr()};
+    b.oninput=e=>{const d=e.target.dataset,v=e.target.value;
+      if(d.c)c[d.c]=e.target.type==="number"?+v:v;
+      else if(d.cl)c[d.cl]=v.split(/[,،]/).map(s=>s.trim()).filter(Boolean);
+      else if(d.lb!==undefined)c.levels[+d.lb].b=v;else if(d.ll!==undefined)c.levels[+d.ll].l=v;
+      else if(d.mk!==undefined)c.majors[+d.mk].k=v;else if(d.mt!==undefined)c.majors[+d.mt].t=v;
+      else if(d.mdp!==undefined)c.majors[+d.mdp].dept=v;else if(d.msp!==undefined)c.majors[+d.msp].spec=v};
+    b.onclick=e=>{
+      const t=e.target.closest("[data-ld],[data-md],#cla,#cma");if(!t)return;
+      if(t.dataset.ld!==undefined){c.levels.splice(+t.dataset.ld,1);rl()}
+      else if(t.dataset.md!==undefined){c.majors.splice(+t.dataset.md,1);rm()}
+      else if(t.id==="cla"){c.levels.push({b:"",l:""});rl()}
+      else{c.majors.push({k:"",t:"",dept:"",spec:""});rm()}
+    };
+    b.onchange=async e=>{
+      const k=e.target.dataset.lg;if(!k)return;const f=e.target.files[0];e.target.value="";if(!f)return;
       try{
-        const items=await bloodRead(f);if(!items.length)return toast("لم نجد عمودي الرقم الجامعي وفصيلة الدم في الملف.","bad");
-        let u=0,k=0;for(let i=0;i<items.length;i+=300){const r=await call("adminSetBlood",{items:items.slice(i,i+300)});u+=r.updated;k+=r.skipped}
-        toast("حُدّثت فصيلة الدم لـ "+u+(k?" · تجاوزنا "+k:""));open();
+        const im=await new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>ok(i);i.onerror=()=>no(new Error("تعذّرت قراءة الصورة."));i.src=u});
+        const s=Math.min(1,512/Math.max(im.width,im.height)),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);
+        const r=await call("siteImgUpload",{data:cv.toDataURL("image/png"),kind:"logo"});c[k]=r.url;const p=g("#im-"+k);p.src=r.url;p.hidden=false;toast("رُفع الشعار");
       }catch(err){toast(err.message,"bad")}
-    }
-  };
-  dlg.onclick=e=>{
-    if(e.target.closest("#k9"))return cfgView();
-    const p=e.target.closest("[data-pt]");if(p){const L=scope(),k=+p.dataset.pt;gen(L.slice(k*PS,(k+1)*PS),k+1,p)}
-  };
-}
-async function refresh(){
-  const q=s=>dlg.querySelector(s);if(!q("#kn"))return;
-  const L=scope(),n=L.length,hp=L.filter(s=>PH.has(s.id)||s.photo).length,nb0=L.filter(s=>!s.blood).length,nn=L.filter(s=>!s.name).length;
-  const um=uniq(L.filter(s=>!lvl(CFG,s.batch)).map(s=>s.batch||"(بلا دفعة)"));
-  q("#kn").innerHTML=`<b>${n}</b> طالب في هذه الفئة · بصور: <b>${hp}</b> · بلا فصيلة دم: ${nb0}${nn?` · <span class="bad">بلا اسم: ${nn}</span>`:""}${um.length?`<br><span class="bad">⚠️ دفعات بلا مستوى: ${um.map(esc).join("، ")}</span> (حدّدها من «إعدادات البطاقة»)`:""}`;
-  const parts=Math.ceil(n/PS);
-  q("#kparts").innerHTML=n?Array.from({length:parts},(_,k)=>`<div class="rs" style="padding:8px 0"><div class="who"><b>الجزء ${k+1}</b><span>الطلاب ${k*PS+1} – ${Math.min(n,(k+1)*PS)}</span></div><button class="btn sm pri" data-pt="${k}">إنشاء PDF</button></div>`).join(""):'<div class="empty">لا طلاب في هذه الفئة.</div>';
-  await fonts();
-  const c=q("#kv");if(!c||!n)return;
-  const LG=CFG.logo?await loadImg(CFG.logo):null,s=L[0];
-  draw(c,s,{cfg:CFG,photo:await getPhoto(s),logo:LG,issue:new Date(issD+"T00:00:00"),expiry:new Date(expD+"T00:00:00")});
-}
-async function gen(list,k,btn){
-  await busy(btn,async()=>{
-    await Promise.all([lib("jspdf"),fonts()]);
-    const{jsPDF}=window.jspdf,pdf=new jsPDF({unit:"mm",format:"a4"}),c=document.createElement("canvas");
-    const LG=CFG.logo?await loadImg(CFG.logo):null,iss=new Date(issD+"T00:00:00"),exp=new Date(expD+"T00:00:00");
-    const cw=85.6,ch=54,gap=6,x0=(210-(2*cw+gap))/2,y0=(297-(4*ch+3*gap))/2,st=dlg.querySelector("#kst");
-    for(let i=0;i<list.length;i++){
-      const s=list[i],pos=i%8;if(i&&pos===0)pdf.addPage();
-      draw(c,s,{cfg:CFG,photo:await getPhoto(s),logo:LG,issue:iss,expiry:exp});
-      const x=x0+(pos%2)*(cw+gap),y=y0+Math.floor(pos/2)*(ch+gap);
-      pdf.addImage(c.toDataURL("image/jpeg",.88),"JPEG",x,y,cw,ch);
-      pdf.setDrawColor(200);pdf.setLineWidth(.1);pdf.roundedRect(x,y,cw,ch,3,3);
-      if(i%5===4){if(st)st.textContent="جارٍ الإنشاء... "+(i+1)+" / "+list.length;await new Promise(r=>setTimeout(r))}
-    }
-    pdf.save("student-cards-part-"+k+".pdf");if(st)st.textContent="";toast("تم إنشاء الجزء "+k);
-  });
-}
-function cfgView(){
-  const c=JSON.parse(JSON.stringify(CFG));
-  const lv=()=>c.levels.map((x,i)=>`<div style="display:flex;gap:6px;margin-bottom:6px"><input data-lb="${i}" placeholder="الدفعة" value="${esc(x.b)}" ${INP("flex:0 0 90px")}><input data-ll="${i}" placeholder="المستوى" value="${esc(x.l)}" list="lvl" ${INP("flex:1")}><button class="btn sm dng" data-ld="${i}">×</button></div>`).join("");
-  modal(`<h3>إعدادات البطاقة</h3>
-  <div class="fld"><label>السطر الأول (الجهة)</label><input data-c="line1" value="${esc(c.line1)}" maxlength="80"></div>
-  <div class="fld"><label>السطر الثاني (الجامعة)</label><input data-c="line2" value="${esc(c.line2)}" maxlength="80"></div>
-  <div class="fld"><label>كلمة الدرجة قبل القسم في «التخصص»</label><input data-c="degree" value="${esc(c.degree)}" maxlength="30"></div>
-  <div class="fld"><label>لون البطاقة</label><input data-c="color" type="color" value="${esc(c.color)}" ${INP("width:100%;padding:2px")}></div>
-  <div class="fld"><label>مدة الصلاحية (سنوات)</label><input data-c="years" type="number" min="1" max="15" value="${c.years}"></div>
-  <div class="fld"><label>شعار الجامعة (PNG بخلفية شفافة يُفضَّل)</label><div style="display:flex;gap:10px;align-items:center"><img id="cl1" alt="" style="width:64px;height:64px;object-fit:contain;border:1px solid var(--bd);border-radius:12px;background:#fff" ${c.logo?`src="${esc(c.logo)}"`:"hidden"}><label class="btn" style="cursor:pointer">رفع الشعار<input type="file" id="cl2" accept="image/*" hidden></label></div></div>
-  <div class="fld"><label>المستوى الدراسي حسب الدفعة</label><p class="sub" style="margin:0 0 8px">مثال: 2026 ← الأولى، و2023 و2024 ← الثانية. تُقبل الدفعة بصيغة 23 أو 2023.</p><datalist id="lvl">${["الأولى","الثانية","الثالثة","الرابعة","الخامسة","السادسة"].map(x=>`<option value="${x}">`).join("")}</datalist><div id="clv">${lv()}</div><div class="row" style="margin-top:6px"><button class="btn sm" id="cla">+ دفعة</button><button class="btn sm" id="clf">إضافة دفعات الطلاب</button></div></div>
-  <div class="row"><button class="btn pri" id="cls">حفظ</button><button class="btn" id="clx">رجوع</button></div>`);
-  const q=s=>dlg.querySelector(s),rl=()=>{q("#clv").innerHTML=lv()};
-  q("#clx").onclick=()=>view();
-  dlg.oninput=e=>{const t=e.target;
-    if(t.dataset.c)c[t.dataset.c]=t.type==="number"?+t.value:t.value;
-    else if(t.dataset.lb!==undefined)c.levels[+t.dataset.lb].b=t.value;
-    else if(t.dataset.ll!==undefined)c.levels[+t.dataset.ll].l=t.value};
-  dlg.onclick=e=>{
-    const d=e.target.closest("[data-ld]");if(d){c.levels.splice(+d.dataset.ld,1);return rl()}
-    if(e.target.closest("#cla")){c.levels.push({b:"",l:""});return rl()}
-    if(e.target.closest("#clf")){uniq(DATA.map(s=>nb(s.batch))).forEach(b=>{if(!c.levels.some(x=>nb(x.b)===b))c.levels.push({b,l:""})});return rl()}
-  };
-  dlg.onchange=async e=>{
-    if(e.target.id!=="cl2")return;const f=e.target.files[0];e.target.value="";if(!f)return;
-    try{
-      const im=await new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>ok(i);i.onerror=()=>no(new Error("تعذّرت قراءة الصورة."));i.src=u});
-      const k=Math.min(1,512/Math.max(im.width,im.height)),cv=document.createElement("canvas");cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);
-      const r=await call("siteImgUpload",{data:cv.toDataURL("image/png"),kind:"logo"});c.logo=r.url;const p=q("#cl1");p.src=r.url;p.hidden=false;toast("رُفع الشعار");
-    }catch(err){toast(err.message,"bad")}
-  };
-  q("#cls").onclick=e=>busy(e.currentTarget,async()=>{
-    c.levels=c.levels.filter(x=>nb(x.b)&&x.l.trim()).map(x=>({b:nb(x.b),l:x.l.trim()}));
-    await call("adminCardCfgSave",{cfg:c});CFG=c;expT=false;toast("حُفظت الإعدادات");open();
-  });
-}
-document.getElementById("add").insertAdjacentHTML("beforebegin",'<button class="btn" id="kcb">🪪 بطاقات</button>');
-document.getElementById("kcb").onclick=open;
-window.CessCards={bl,nb,lvl,fd};
+    };
+    g("#cs").onclick=e=>busy(e.currentTarget,async()=>{
+      c.levels=c.levels.filter(x=>nb(x.b)&&x.l.trim()).map(x=>({b:nb(x.b),l:x.l.trim()}));
+      c.majors=c.majors.filter(m=>m.k&&m.t);
+      await call("adminCardCfgSave",{cfg:c});P.expT=0;toast("حُفظت الإعدادات");load();
+    });
+  }
+  load();
+};
 })();

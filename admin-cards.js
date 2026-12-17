@@ -591,6 +591,9 @@
           <button class="btn" id="yc">إغلاق</button>
         </div>`);
 
+      dlg.classList.add("kx");
+      dlg.addEventListener("close", () => dlg.classList.remove("kx"), { once: true });
+
       const g = s => dlg.querySelector(s);
 
       g("#yg").onchange = () => { g("#yl").innerHTML = lvO(g("#yg").value, ""); };
@@ -667,7 +670,7 @@
           const nM = L.length - nO - nD;
           const nX = L.filter(i => i.excel).length;
           return `
-          <div style="border:1px solid var(--bd);border-radius:12px;padding:10px;margin-bottom:10px">
+          <div class="kg">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <b>${k ? "الدفعة " + esc(k) : "بلا دفعة (غير موجود في الإكسل)"}</b>
               <span class="sub" style="margin:0">${L.length} طلب</span>
@@ -863,7 +866,7 @@
         </div>`).join("");
 
       const mjr = () => c.majors.map((m, i) => `
-        <div style="border:1px solid var(--bd);border-radius:10px;padding:8px;margin-bottom:6px">
+        <div class="kg" style="padding:10px;margin-bottom:8px">
           <div style="display:flex;gap:6px;margin-bottom:6px">
             <input data-mk="${i}" placeholder="مفتاح إنجليزي" value="${esc(m.k)}" dir="ltr" style="flex:0 0 120px">
             <input data-mt="${i}" placeholder="الاسم في الاستمارة" value="${esc(m.t)}" style="flex:1">
@@ -969,6 +972,93 @@
   };
 
 
+
+  /* ══════════════════════════════════════════════════════════════
+     6.5) التصميم البصري (أسلوب iOS / macOS) — محصور في نافذة البطاقات
+     ══════════════════════════════════════════════════════════════ */
+
+  const KCSS = `
+  #kov,dialog.kx{
+    --bg:#F2F2F7;--card:#fff;--bd:rgba(60,60,67,.16);--t1:#000;--t2:rgba(60,60,67,.62);
+    --fill:rgba(118,118,128,.12);--tint:#007AFF;--ok:#34C759;--bad:#FF3B30;--warn:#FF9500;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Arabic","Segoe UI",Cairo,Tahoma,sans-serif;
+    -webkit-font-smoothing:antialiased;color:var(--t1)
+  }
+  @media (prefers-color-scheme:dark){
+    #kov,dialog.kx{--bg:#000;--card:#1C1C1E;--bd:rgba(84,84,88,.55);--t1:#fff;--t2:rgba(235,235,245,.6);--fill:rgba(118,118,128,.24);--tint:#0A84FF;--ok:#30D158;--bad:#FF453A;--warn:#FF9F0A}
+  }
+  #kov{background:var(--bg)!important;color:var(--t1)!important;padding:0!important}
+  #kov .kbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px;
+    background:color-mix(in srgb,var(--bg) 78%,transparent);
+    -webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);
+    border-bottom:.5px solid var(--bd)}
+  #kov .kbar h3{font-size:22px;font-weight:700;letter-spacing:-.2px;margin:0}
+  #kov .kbar .btn{background:transparent;color:var(--tint)}
+  #kbx{max-width:720px;margin:0 auto;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 40px)}
+
+  :is(#kov,dialog.kx) .seg{display:flex;gap:0;padding:2px;border-radius:10px;background:var(--fill)}
+  :is(#kov,dialog.kx) .seg button{flex:1;height:32px;border:0;border-radius:8px;background:transparent;color:var(--t1);
+    font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:background .25s,box-shadow .25s}
+  :is(#kov,dialog.kx) .seg button.on{background:var(--card);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04)}
+  @media (prefers-color-scheme:dark){:is(#kov,dialog.kx) .seg button.on{background:#636366}}
+
+  :is(#kov,dialog.kx) .sub{font-size:13px;line-height:1.6;color:var(--t2);margin:0 4px 12px}
+  :is(#kov,dialog.kx) .fld{margin-bottom:14px}
+  :is(#kov,dialog.kx) .fld>label{display:block;font-size:13px;color:var(--t2);margin:0 6px 6px}
+  :is(#kov,dialog.kx) select,
+  :is(#kov,dialog.kx) input:not([type=checkbox]):not([type=color]):not([type=file]){
+    width:100%;height:44px!important;padding:0 14px!important;border:0!important;border-radius:12px!important;
+    background:var(--card)!important;color:var(--t1)!important;font:inherit;font-size:16px!important;outline:none;
+    box-shadow:inset 0 0 0 .5px var(--bd);transition:box-shadow .2s}
+  :is(#kov,dialog.kx) select:focus,
+  :is(#kov,dialog.kx) input:focus{box-shadow:inset 0 0 0 2px var(--tint)}
+  :is(#kov,dialog.kx) input[type=color]{width:100%;height:44px;border:0;border-radius:12px;background:var(--card);padding:4px}
+
+  :is(#kov,dialog.kx) .btn{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border:0;
+    border-radius:12px;background:color-mix(in srgb,var(--tint) 14%,transparent);color:var(--tint);
+    font:inherit;font-size:16px;font-weight:600;cursor:pointer;transition:opacity .15s,transform .15s}
+  :is(#kov,dialog.kx) .btn:active{opacity:.6;transform:scale(.97)}
+  :is(#kov,dialog.kx) .btn.pri{background:var(--tint);color:#fff}
+  :is(#kov,dialog.kx) .btn.dng{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+  :is(#kov,dialog.kx) .btn.sm{height:34px;padding:0 14px;border-radius:17px;font-size:14px}
+  :is(#kov,dialog.kx) .btn:disabled{opacity:.35;pointer-events:none}
+  :is(#kov,dialog.kx) .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  :is(#kov,dialog.kx) .row .btn{flex:1}
+  #kov .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  #kov .bar select,#kov .bar input{flex:1 1 140px;width:auto}
+
+  #kov .list{background:var(--card);border-radius:16px;overflow:hidden;box-shadow:0 0 0 .5px var(--bd)}
+  #kov .rs{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:.5px solid var(--bd);transition:background .15s}
+  #kov .rs:last-child{border-bottom:0}
+  #kov .rs[data-id]:active,#kov .rs[data-bid]:active{background:var(--fill)}
+  #kov .who{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  #kov .who b{font-size:16px;font-weight:600}
+  #kov .who span{font-size:13px;color:var(--t2)}
+  #kov .badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+  #kov .empty{padding:36px 16px;text-align:center;color:var(--t2)}
+  #kov .kg{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 0 0 .5px var(--bd)}
+  #kov .kg summary{color:var(--tint);font-size:14px;font-weight:600;cursor:pointer}
+  #kov canvas{border:0!important;border-radius:18px!important;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+  #kov .sk{height:56px;border-radius:14px;margin-bottom:8px;
+    background:linear-gradient(90deg,var(--fill),transparent,var(--fill));background-size:200% 100%;animation:ksh 1.2s infinite linear}
+  @keyframes ksh{to{background-position:-200% 0}}
+
+  dialog.kx{border:0;border-radius:22px;padding:18px;background:var(--bg);width:min(92vw,460px);max-height:88vh;
+    box-shadow:0 20px 60px rgba(0,0,0,.35)}
+  dialog.kx::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  dialog.kx h3{font-size:20px;font-weight:700;margin:0 0 12px}
+  dialog.kx .badge{display:inline-flex;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+  `;
+
+  function injectStyle() {
+    if (document.getElementById("kcss")) return;
+    const s = document.createElement("style");
+    s.id = "kcss";
+    s.textContent = KCSS;
+    document.head.append(s);
+  }
+
   /* ══════════════════════════════════════════════════════════════
      7) التسجيل والتشغيل
      ══════════════════════════════════════════════════════════════ */
@@ -976,6 +1066,7 @@
   if (typeof CESS_SEC !== "undefined") CESS_SEC.cards = SEC;
 
   function openCards() {
+    injectStyle();
     const old = document.getElementById("kov");
     if (old) old.remove();
 
@@ -983,8 +1074,8 @@
     o.id = "kov";
     o.style.cssText = "position:fixed;inset:0;z-index:999;background:var(--bg,var(--card,#fff));color:var(--t1,inherit);overflow:auto;padding:16px";
     o.innerHTML =
-      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">' +
-        '<h3>🪪 بطاقات الطلاب</h3>' +
+      '<div class="kbar">' +
+        '<h3>بطاقات الطلاب</h3>' +
         '<button class="btn sm" id="kcx">إغلاق</button>' +
       '</div>' +
       '<div id="kbx"></div>';

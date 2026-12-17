@@ -26,6 +26,7 @@
   // تخصصات الكهرباء: تُطبع دائمًا معًا (مفاتيح التخصصات في الإعدادات)
 const ELEC_KEYS = ["power", "control", "communications", "electronics"];
   const ELEC = "__elec";
+  const ELEC_NAME = "الهندسة الكهربائية"; // يُكتب على بطاقات الكهرباء قبل القسم
   // كلمات تُعرَّف بها تخصصات الكهرباء (تُفحص في المفتاح والاسم والقسم والتخصص)
   const ELEC_WORDS = ["كهرب", "قدره", "تحكم", "اتصالات", "الكترون"];
   const isElec = k => {
@@ -142,7 +143,8 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
       spec:    f.spec ?? m.spec,
       level:   f.level || i.level,
       blood:   f.blood || i.blood,
-      batch:   f.batch || (i.excel && i.excel.batch) || ""
+      batch:   f.batch || (i.excel && i.excel.batch) || "",
+      elec:    isElec(f.major || i.major)
     };
   }
 
@@ -309,9 +311,19 @@ const ELEC_KEYS = ["power", "control", "communications", "electronics"];
     x.fillText(college, W - 45, 238);
 
     // الصفوف
-    // لا يُكرَّر التخصص إن كان مطابقًا للقسم (مثل: اتصالات - اتصالات)
-    const spec = s.spec && nz(s.spec) !== nz(s.dept) ? s.spec : "";
-    const deg = ((s.program === "dip" ? cf.dip : cf.bsc) + " " + (s.dept || "") + (spec ? " - " + spec : "")).trim();
+    // سطر التخصص: كهرباء → "بكالريوس الهندسة الكهربائية - اتصالات"، وغيرها → "بكالريوس هندسة مدنية - إنشائية"
+    const word = s.program === "dip" ? cf.dip : cf.bsc;
+    let deg;
+    if (s.elec) {
+      const sub = [s.spec, s.dept]
+        .map(v => String(v || "").trim().replace(/^(ال)?هندسة\s*/, ""))
+        .find(v => v && !nz(v).includes("كهرب")) || "";
+      deg = (word + " " + ELEC_NAME + (sub ? " - " + sub : "")).trim();
+    } else {
+      // لا يُكرَّر التخصص إن كان مطابقًا للقسم
+      const spec = s.spec && nz(s.spec) !== nz(s.dept) ? s.spec : "";
+      deg = (word + " " + (s.dept || "") + (spec ? " - " + spec : "")).trim();
+    }
     const rows = [
       ["الاسم :",          s.name,         "#111"],
       ["الرقم الجامعي:",   s.id,           "#C4161C"],

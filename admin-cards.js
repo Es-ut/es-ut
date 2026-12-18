@@ -2,7 +2,7 @@
 
   /* ══════════ 1) الثوابت ══════════ */
 
-  const VERSION = "v11";
+  const VERSION = "v12";
   const REQ_PAGE = "card-request.html";   // اسم صفحة طلب الطالب (غيّره إن كان مختلفًا)
   const FF = "Cairo,Tahoma,Arial,sans-serif";
 
@@ -641,7 +641,7 @@
 
     /* ───── التبويب 2: الدفعات — خريطة المستويات والتخصصات ───── */
 
-    const BS = { pg: "bsc", mj: "", lv: "", f: "all", n: 80 };
+    const BS = { pg: "bsc", mj: "", lv: "", f: "all", pb: "", n: 80 };
 
     // شرائح الحالة: [المفتاح، الوصف، اللون، الشرط]
     const SEG = [
@@ -679,39 +679,52 @@
     function batchView(b) {
       if (!ITEMS.length) { b.innerHTML = '<div class="list"><div class="empty">لا توجد طلبات بعد.</div></div>'; return; }
 
+      // نحفظ مواضع التمرير ليبقى المكان ثابتًا بعد كل ضغطة
+      const kv = document.getElementById("kov"), stTop = kv ? kv.scrollTop : 0;
+      const oldLv = b.querySelector("#blv"), stLv = oldLv ? oldLv.scrollLeft : 0;
+
       const P1 = ITEMS.filter(i => i.program === BS.pg);
-      const lvs = [...(BS.pg === "dip" ? CFG.lvd : CFG.lvb)];
+      const cfgLv = BS.pg === "dip" ? CFG.lvd : CFG.lvb;
+      const lvs = [...cfgLv];
       P1.forEach(i => { if (!lvs.includes(lvOf(i))) lvs.push(lvOf(i)); });
       const mks = CFG.majors.map(m => m.k);
       P1.forEach(i => { if (!mks.includes(i.major)) mks.push(i.major); });
       const cell = (mk, lv) => P1.filter(i => (!mk || i.major === mk) && (!lv || lvOf(i) === lv));
       const cols = lvs.filter(l => cell("", l).length);
-      const rows = mks.filter(k => cell(k, "").length);
-      const sel = (mk, lv) => BS.mj === mk && BS.lv === lv;
+      if (BS.lv && !cols.includes(BS.lv)) BS.lv = "";
+      if (BS.mj && !cell(BS.mj, BS.lv).length) BS.mj = "";
+      const rows = mks.filter(k => cell(k, BS.lv).length);
+
+      // فحص المشاكل (قراءة فقط، لا يغيّر شيئًا)
+      const seen = {};
+      ITEMS.forEach(i => { seen[i.sid] = (seen[i.sid] || 0) + 1; });
+      const live = i => i.status === "pending" || i.status === "approved";
+      const PB = [
+        ["nox", "غير موجود في الإكسل", i => live(i) && !i.excel],
+        ["nph", "بلا صورة", i => live(i) && !i.photo],
+        ["blood", "فصيلة دم غير صالحة", i => live(i) && !BLOODS.includes(i.blood)],
+        ["unk", "مستوى أو تخصص غير معرّف", i => live(i) && (!(i.program === "dip" ? CFG.lvd : CFG.lvb).includes(i.level) || !CFG.majors.some(m => m.k === i.major))],
+        ["dup", "رقم جامعي مكرر", i => seen[i.sid] > 1]
+      ];
 
       const bar = L => { const t = tally(L); return `<span class="kb">${t.map((v, k) => v ? `<i style="flex:${v};background:${SEG[k][2]}"></i>` : "").join("")}</span>`; };
-      const tile = (mk, lv) => {
-        const L = cell(mk, lv);
-        if (!L.length) return '<div class="kcell kz">—</div>';
-        const t = tally(L), wait = t[1] + t[3];
-        const note = t[2] ? `<small style="color:#FF9500">🟠 ${t[2]} راجع</small>` : wait ? `<small>⏳ ${wait} ينتظر</small>` : "<small>✓ مكتمل</small>";
-        return `<button class="kcell${sel(mk, lv) ? " on" : ""}" data-m="${esc(mk)}" data-l="${esc(lv)}"><b>${L.length}</b>${bar(L)}${note}</button>`;
+      const note = L => {
+        const t = tally(L), w = t[1] + t[3];
+        return [t[2] ? `🟠 ${t[2]} راجع` : "", w ? `⏳ ${w} ينتظر` : "", t[0] ? `✓ ${t[0]} مكتمل` : "", t[4] ? `🔴 ${t[4]} مرفوض` : ""].filter(Boolean).join(" · ");
       };
+      const lvChip = (lv, label) => { const L = cell("", lv), d = tally(L)[2]; return `<button class="kchip${BS.lv === lv ? " on" : ""}" data-lv="${esc(lv)}">${esc(label)} <b>${L.length}</b>${d ? '<i class="kdot"></i>' : ""}</button>`; };
+      const mrow = (mk, label) => { const L = cell(mk, BS.lv); return `<button class="kmr${BS.mj === mk ? " on" : ""}" data-m="${esc(mk)}"><span><b>${esc(label)}</b><small>${note(L)}</small></span><span class="kmn">${L.length}</span>${bar(L)}</button>`; };
 
       const T = tally(ITEMS), done = ITEMS.length ? Math.round(T[0] / ITEMS.length * 100) : 0;
       const nB = ITEMS.filter(i => i.program === "bsc").length, nD = ITEMS.length - nB;
 
-      const matrix = `<div class="kmw"><div class="kmx" style="grid-template-columns:minmax(96px,1.3fr) repeat(${cols.length},minmax(78px,1fr));min-width:${100 + cols.length * 84}px">
-        <button class="kcell kh${sel("", "") ? " on" : ""}" data-m="" data-l="">الكل<b>${P1.length}</b></button>
-        ${cols.map(l => `<button class="kcell kh${sel("", l) ? " on" : ""}" data-m="" data-l="${esc(l)}">${esc(l)}<b>${cell("", l).length}</b></button>`).join("")}
-        ${rows.map(mk => `<button class="kcell kh kr${sel(mk, "") ? " on" : ""}" data-m="${esc(mk)}" data-l="">${esc(mjOf(mk).t)}<b>${cell(mk, "").length}</b></button>${cols.map(l => tile(mk, l)).join("")}`).join("")}
-      </div></div>`;
-
       const S = cell(BS.mj, BS.lv);
       const FLT = [["all", "الكل", () => 1], ["diff", "🟠 يختلف", SEG[2][3]], ["ok", "🔵 مطابق", SEG[1][3]], ["miss", "⚪ بلا مقارنة", SEG[3][3]], ["done", "🟢 مكتمل", SEG[0][3]], ["rej", "🔴 مرفوض", SEG[4][3]]];
       const ft = FLT.find(x => x[0] === BS.f) || FLT[0];
-      const SL = S.filter(ft[2]).sort((a, z) => rankOf(a) - rankOf(z) || String(a.name).localeCompare(String(z.name), "ar"));
+      const pbOn = PB.find(x => x[0] === BS.pb);
+      const SL = S.filter(ft[2]).filter(i => !pbOn || pbOn[2](i)).sort((a, z) => rankOf(a) - rankOf(z) || String(a.name).localeCompare(String(z.name), "ar"));
       const pend = S.filter(i => i.status === "pending"), nX = pend.filter(i => i.excel).length;
+      const pbCnt = PB.map(x => [x, S.filter(x[2]).length]).filter(x => x[1]);
       const title = (BS.pg === "dip" ? "دبلوم" : "بكالريوس") + " · " + (BS.mj ? mjOf(BS.mj).t : "كل التخصصات") + " · " + (BS.lv ? "المستوى " + BS.lv : "كل المستويات");
 
       b.innerHTML = `
@@ -722,34 +735,56 @@
           <div><b style="color:#34C759">${T[0]}</b><span>مكتملة</span></div>
         </div>
         <div class="kpb"><i style="width:${done}%"></i></div>
-        <div class="seg" style="margin-bottom:10px">
+        <div class="seg kbig" style="margin-bottom:6px">
           <button data-pg="bsc" class="${BS.pg === "bsc" ? "on" : ""}">بكالريوس (${nB})</button>
           <button data-pg="dip" class="${BS.pg === "dip" ? "on" : ""}">دبلوم (${nD})</button>
         </div>
-        <p class="sub" style="margin-bottom:4px">كل خانة = تخصص × مستوى. الرقم عدد الطلبات، والشريط الملوّن يبيّن حالتها. اضغط أي خانة أو عنوان صف أو عمود لعرض طلابها أدناه.</p>
+
+        <div class="kl2">١ · اختر المستوى</div>
+        <div class="kchips kbig" id="blv">${lvChip("", "كل المستويات")}${cols.map(l => lvChip(l, l)).join("")}</div>
+
+        <div class="kl2">٢ · اختر التخصص <span style="font-weight:500">(${rows.length})</span></div>
+        <div class="list kmlist">${mrow("", "كل التخصصات")}${rows.map(mk => mrow(mk, mjOf(mk).t)).join("")}</div>
         <div class="klg">${SEG.map(s => `<span><i style="background:${s[2]}"></i>${s[1]}</span>`).join("")}</div>
-        ${matrix}
+
         <div class="kg" id="bp">
           <div style="font-size:17px;font-weight:700;margin-bottom:4px">${esc(title)}</div>
           <div class="sub" style="margin:0 0 10px">${S.length} طلب · ${pend.length} ينتظر المراجعة</div>
-          <div class="kchips">${FLT.map(x => `<button class="kchip${BS.f === x[0] ? " on" : ""}" data-bf="${x[0]}">${x[1]} <b>${S.filter(x[2]).length}</b></button>`).join("")}</div>
-          <div class="row" style="margin-top:0"><button class="btn pri" id="bq" ${pend.length ? "" : "disabled"}>⚡ مراجعة سريعة لهذه المجموعة (${pend.length})</button></div>
-          <div class="row"><button class="btn" id="bm" ${nX ? "" : "disabled"}>مطابقة الإكسل واعتماد (${nX})</button><button class="btn" id="ba" ${pend.length ? "" : "disabled"}>اعتماد الكل كما هو (${pend.length})</button></div>
-          <div class="sub" style="margin:8px 4px 12px">«مطابقة الإكسل» تأخذ الاسم والتخصص والمستوى من الإكسل ثم تعتمد. «اعتماد الكل» يعتمد بيانات الطلاب كما كتبوها.</div>
+
+          <div class="kact">
+            <button class="btn pri" id="bq" ${pend.length ? "" : "disabled"}>⚡ مراجعة سريعة (${pend.length})</button>
+            <button class="btn" id="bm" ${nX ? "" : "disabled"}>مطابقة الإكسل واعتماد (${nX})</button>
+            <button class="btn" id="ba" ${pend.length ? "" : "disabled"}>اعتماد الكل كما هو (${pend.length})</button>
+          </div>
+          <div class="sub" style="margin:8px 4px 14px">«مطابقة الإكسل» تأخذ الاسم والتخصص والمستوى من الإكسل ثم تعتمد. «اعتماد الكل» يعتمد بيانات الطلاب كما كتبوها. الأزرار تعمل على المجموعة كلها لا على الفلتر.</div>
+
+          <div class="kl2" style="margin-top:0">الحالة</div>
+          <div class="kchips kwrap">${FLT.map(x => `<button class="kchip${BS.f === x[0] ? " on" : ""}" data-bf="${x[0]}">${x[1]} <b>${S.filter(x[2]).length}</b></button>`).join("")}</div>
+
+          <div class="kl2" style="margin-top:0">فحص المشاكل</div>
+          <div class="kchips kwrap">${pbCnt.length
+            ? pbCnt.map(([x, n]) => `<button class="kchip${BS.pb === x[0] ? " on" : ""}" data-bp="${x[0]}">⚠️ ${x[1]} <b>${n}</b></button>`).join("")
+            : '<span class="sub" style="margin:0 4px">✓ لا توجد مشاكل في هذه المجموعة</span>'}</div>
+
           <div class="list">${SL.slice(0, BS.n).map(rowHtml).join("") || '<div class="empty">لا توجد طلبات بهذا التصنيف.</div>'}${SL.length > BS.n ? `<div class="empty"><button class="btn" id="bmr">عرض المزيد (${SL.length - BS.n})</button></div>` : ""}</div>
         </div>
         <div class="sub" id="bst"></div>`;
 
-      b.querySelectorAll("[data-pg]").forEach(x => { x.onclick = () => { BS.pg = x.dataset.pg; BS.mj = ""; BS.lv = ""; BS.f = "all"; BS.n = 80; batchView(b); }; });
-      b.querySelectorAll(".kcell[data-m]").forEach(x => {
+      const nv = b.querySelector("#blv"); if (nv) nv.scrollLeft = stLv;
+      if (kv) kv.scrollTop = stTop;
+
+      b.querySelectorAll("[data-pg]").forEach(x => { x.onclick = () => { BS.pg = x.dataset.pg; BS.mj = ""; BS.lv = ""; BS.f = "all"; BS.pb = ""; BS.n = 80; batchView(b); }; });
+      b.querySelectorAll("[data-lv]").forEach(x => { x.onclick = () => { BS.lv = x.dataset.lv; BS.f = "all"; BS.pb = ""; BS.n = 80; batchView(b); }; });
+      b.querySelectorAll(".kmr").forEach(x => {
         x.onclick = () => {
-          BS.mj = x.dataset.m; BS.lv = x.dataset.l; BS.f = "all"; BS.n = 80;
+          BS.mj = x.dataset.m; BS.f = "all"; BS.pb = ""; BS.n = 80;
           batchView(b);
           const p = b.querySelector("#bp");
           if (p && p.scrollIntoView) p.scrollIntoView({ behavior: "smooth", block: "start" });
         };
       });
       b.querySelectorAll("[data-bf]").forEach(x => { x.onclick = () => { BS.f = x.dataset.bf; BS.n = 80; batchView(b); }; });
+      b.querySelectorAll("[data-bp]").forEach(x => { x.onclick = () => { BS.pb = BS.pb === x.dataset.bp ? "" : x.dataset.bp; BS.n = 80; batchView(b); }; });
       b.querySelectorAll("[data-bid]").forEach(r => { r.onclick = () => review(ITEMS.find(i => i.id === r.dataset.bid)); });
       const more = b.querySelector("#bmr");
       if (more) more.onclick = () => { BS.n += 80; batchView(b); };
@@ -1109,6 +1144,26 @@
   #kov .kd1 u{text-decoration:none;font-weight:700;color:var(--warn)}
   #kov .kd1 span{color:var(--t1)!important;font-size:12.5px!important}
   #kov .kd1 span.kx2{color:var(--ok)!important;font-weight:700}
+  #kov{-webkit-tap-highlight-color:transparent}
+  #kov button{touch-action:manipulation}
+  #kov .seg.kbig button{height:40px;font-size:15px}
+  #kov .kchips.kbig{scroll-snap-type:x proximity;padding-bottom:12px}
+  #kov .kchips.kbig .kchip{height:44px;padding:0 16px;font-size:15px;scroll-snap-align:start}
+  #kov .kchips.kwrap{flex-wrap:wrap;overflow:visible}
+  #kov .kchips.kwrap .kchip{height:40px}
+  #kov .kchip .kdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-inline-start:6px}
+  #kov .kmlist{margin-bottom:4px}
+  #kov .kmr{display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center;width:100%;min-height:64px;padding:10px 14px;border:0;border-bottom:.5px solid var(--bd);border-inline-start:4px solid transparent;background:var(--card);color:var(--t1);font:inherit;text-align:start;cursor:pointer}
+  #kov .kmr:last-child{border-bottom:0}
+  #kov .kmr:active{background:var(--fill)}
+  #kov .kmr.on{background:color-mix(in srgb,var(--tint) 12%,var(--card));border-inline-start-color:var(--tint)}
+  #kov .kmr b{font-size:16px;font-weight:600}
+  #kov .kmr small{display:block;font-size:12.5px;color:var(--t2);margin-top:2px}
+  #kov .kmr .kmn{font-size:22px;font-weight:800}
+  #kov .kmr .kb{grid-column:1/-1}
+  #kov .kact{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #kov .kact .btn{height:50px;font-size:15px;padding:0 10px}
+  #kov .kact .btn.pri{grid-column:1/-1}
   dialog.kx{border:0;border-radius:22px;padding:18px;background:var(--bg);width:min(92vw,460px);max-height:88vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.35)}
   dialog.kx::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
   dialog.kx h3{font-size:20px;font-weight:700;margin:0 0 12px}

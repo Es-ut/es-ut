@@ -381,7 +381,7 @@
       const list = () => {
         const t = D(F.q).trim().toLowerCase();
         const L = ITEMS.filter(FL[F.st]).filter(i => !t || (i.name + " " + i.sid).toLowerCase().includes(t));
-        b.querySelector("#rl").innerHTML = L.slice(0, F.n).map(i => `
+        b.querySelector("#rl").innerHTML = L.slice(0, F.n).map(rowHtml).join("") + [].map(i => `
           <div class="rs" data-id="${esc(i.id)}" style="cursor:pointer">
             ${i.photo ? `<img src="${esc(i.photo)}" alt="" loading="lazy" class="kth">` : '<div class="kth kph">👤</div>'}
             <div class="who">
@@ -639,96 +639,124 @@
     }
 
 
-    /* ───── التبويب 2: الدفعات (اعتماد جماعي) ───── */
+    /* ───── التبويب 2: الدفعات — خريطة المستويات والتخصصات ───── */
+
+    const BS = { pg: "bsc", mj: "", lv: "", f: "all", n: 80 };
+
+    // شرائح الحالة: [المفتاح، الوصف، اللون، الشرط]
+    const SEG = [
+      ["done", "مكتمل (معتمد أو مطبوع)", "#34C759", i => i.status === "approved" || i.status === "printed"],
+      ["ok", "مطابق للإكسل وينتظر", "#0A84FF", i => i.status === "pending" && i.chk === "ok"],
+      ["diff", "يختلف عن الإكسل (راجعه)", "#FF9500", i => i.status === "pending" && i.chk === "diff"],
+      ["miss", "بلا مقارنة وينتظر", "#8E8E93", i => i.status === "pending" && i.chk !== "ok" && i.chk !== "diff"],
+      ["rej", "مرفوض", "#FF3B30", i => i.status === "rejected"]
+    ];
+    const tally = L => SEG.map(s => L.filter(s[3]).length);
+    const rankOf = i => i.status !== "pending" ? 3 : ({ diff: 0, ok: 2 }[i.chk] ?? 1);
+    const lvOf = i => i.level || "—";
+
+    // فروقات الطلب عن الإكسل بوضوح
+    function dif(i) {
+      const x = i.excel;
+      if (!x || i.status !== "pending") return "";
+      const xm = [x.dept, x.spec].filter(Boolean).join(" - ");
+      const V2 = { name: [i.name, x.name], level: [i.level, x.level], major: [mjOf(i.major).t, xm] };
+      const L = i.bad.filter(k => V2[k]);
+      if (!L.length) return "";
+      return `<div class="kdf"><div class="kd0"><span></span><span>الطالب</span><span>الإكسل</span></div>${L.map(k => `<div class="kd1"><u>${BN[k]}</u><span>${esc(V2[k][0] || "—")}</span><span class="kx2">${esc(V2[k][1] || "—")}</span></div>`).join("")}</div>`;
+    }
+
+    // صف طالب موحّد (يُستعمل في الدفعات وفي الطلبات)
+    function rowHtml(i) {
+      return `<div class="rs kro" data-id="${esc(i.id)}" data-bid="${esc(i.id)}" style="cursor:pointer">
+        ${i.photo ? `<img src="${esc(i.photo)}" alt="" loading="lazy" class="kth">` : '<div class="kth kph">👤</div>'}
+        <div class="who"><b>${esc(i.name)}</b>
+          <span><bdi>${esc(i.sid)}</bdi> · ${i.program === "dip" ? "دبلوم" : "بكالريوس"} · ${esc(mjOf(i.major).t)} · ${esc(i.level)} · <bdi>${esc(i.blood)}</bdi></span>${dif(i)}</div>
+        ${chkB(i)}
+      </div>`;
+    }
 
     function batchView(b) {
-      const BF = F.bs || "all";
-      const show = i => BF === "all" || (BF === "pend" ? i.status === "pending" : i.status !== "pending");
+      if (!ITEMS.length) { b.innerHTML = '<div class="list"><div class="empty">لا توجد طلبات بعد.</div></div>'; return; }
 
-      const groups = {};
-      ITEMS.forEach(i => { (groups[i.program + "|" + (i.level || "—")] = groups[i.program + "|" + (i.level || "—")] || []).push(i); });
+      const P1 = ITEMS.filter(i => i.program === BS.pg);
+      const lvs = [...(BS.pg === "dip" ? CFG.lvd : CFG.lvb)];
+      P1.forEach(i => { if (!lvs.includes(lvOf(i))) lvs.push(lvOf(i)); });
+      const mks = CFG.majors.map(m => m.k);
+      P1.forEach(i => { if (!mks.includes(i.major)) mks.push(i.major); });
+      const cell = (mk, lv) => P1.filter(i => (!mk || i.major === mk) && (!lv || lvOf(i) === lv));
+      const cols = lvs.filter(l => cell("", l).length);
+      const rows = mks.filter(k => cell(k, "").length);
+      const sel = (mk, lv) => BS.mj === mk && BS.lv === lv;
 
-      const lvOrder = [...CFG.lvb, ...CFG.lvd];
-      const lvRank = l => { const k = lvOrder.indexOf(l); return k < 0 ? 99 : k; };
-      const mjRank = k => { const n = CFG.majors.findIndex(m => m.k === k); return n < 0 ? 99 : n; };
-      const keys = Object.keys(groups).sort((a, y) => {
-        const [pa, la] = a.split("|"), [py, ly] = y.split("|");
-        return (pa === py ? 0 : pa === "bsc" ? -1 : 1) || lvRank(la) - lvRank(ly);
-      });
-
-      const cnt = (L, st) => L.filter(i => i.status === st).length;
-      const sbd = L => [["pending", "بانتظار", "#d97706"], ["approved", "معتمد", "#16a34a"], ["printed", "مطبوع", "#64748b"], ["rejected", "مرفوض", "#dc2626"]]
-        .map(([st, t, col]) => cnt(L, st) ? badge(t + " " + cnt(L, st), col) : "").join("");
-
-      const acts = [];
-      const btns = L => {
-        const pend = L.filter(i => i.status === "pending");
-        const nX = pend.filter(i => i.excel).length;
-        const n = acts.push(pend) - 1;
-        return `<div class="row">
-          <button class="btn pri" data-bm="${n}" ${nX ? "" : "disabled"}>مطابقة المنتظر واعتماده (${nX})</button>
-          <button class="btn" data-ba="${n}" ${pend.length ? "" : "disabled"}>اعتماد كل المنتظر (${pend.length})</button>
-        </div>`;
+      const bar = L => { const t = tally(L); return `<span class="kb">${t.map((v, k) => v ? `<i style="flex:${v};background:${SEG[k][2]}"></i>` : "").join("")}</span>`; };
+      const tile = (mk, lv) => {
+        const L = cell(mk, lv);
+        if (!L.length) return '<div class="kcell kz">—</div>';
+        const t = tally(L), wait = t[1] + t[3];
+        const note = t[2] ? `<small style="color:#FF9500">🟠 ${t[2]} راجع</small>` : wait ? `<small>⏳ ${wait} ينتظر</small>` : "<small>✓ مكتمل</small>";
+        return `<button class="kcell${sel(mk, lv) ? " on" : ""}" data-m="${esc(mk)}" data-l="${esc(lv)}"><b>${L.length}</b>${bar(L)}${note}</button>`;
       };
 
-      const person = i => `
-        <div class="rs" data-bid="${esc(i.id)}" style="cursor:pointer">
-          <div class="who"><b>${esc(i.name)}</b>
-            <span><bdi>${esc(i.sid)}</bdi> · <bdi>${esc(i.blood)}</bdi></span>
-            ${i.excel ? `<span>الإكسل: ${esc(i.excel.name || "—")} · ${esc(i.excel.level || "—")}</span>` : ""}
-          </div>${chkB(i)}
-        </div>`;
+      const T = tally(ITEMS), done = ITEMS.length ? Math.round(T[0] / ITEMS.length * 100) : 0;
+      const nB = ITEMS.filter(i => i.program === "bsc").length, nD = ITEMS.length - nB;
 
-      const groupHtml = k => {
-        const L = groups[k], [pg, lv] = k.split("|"), pend = cnt(L, "pending");
-        const pct = Math.round((L.length - pend) / L.length * 100);
-        const mks = [...new Set(L.map(i => i.major))].sort((a, y) => mjRank(a) - mjRank(y));
-        const rows = mks.map(mk => {
-          const M = L.filter(i => i.major === mk), Vw = M.filter(show);
-          if (!Vw.length) return "";
-          const dk1 = k + "||" + mk;
-          return `<details class="km" data-dk="${esc(dk1)}" ${OPEN.has(dk1) ? "open" : ""}>
-            <summary><b>${esc(mjOf(mk).t)}</b><span class="kc">${M.length}</span>${sbd(M)}</summary>
-            <div class="list" style="margin-top:8px">${Vw.map(person).join("")}</div>${btns(M)}
-          </details>`;
-        }).join("");
-        return `<div class="kg">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-            <b>${pg === "dip" ? "دبلوم" : "بكالريوس"} · المستوى ${esc(lv)}</b>
-            <span class="sub" style="margin:0">${L.length} طلب · تمت مراجعة ${L.length - pend}</span>
-          </div>
-          <div class="kpb"><i style="width:${pct}%"></i></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${sbd(L)}</div>
-          <div class="kl2" style="margin-top:0">التخصصات</div>${rows || '<div class="empty">لا توجد طلبات بهذا الفلتر.</div>'}
-          <div class="kl2">كل المستوى</div>${btns(L)}
-        </div>`;
-      };
+      const matrix = `<div class="kmw"><div class="kmx" style="grid-template-columns:minmax(96px,1.3fr) repeat(${cols.length},minmax(78px,1fr));min-width:${100 + cols.length * 84}px">
+        <button class="kcell kh${sel("", "") ? " on" : ""}" data-m="" data-l="">الكل<b>${P1.length}</b></button>
+        ${cols.map(l => `<button class="kcell kh${sel("", l) ? " on" : ""}" data-m="" data-l="${esc(l)}">${esc(l)}<b>${cell("", l).length}</b></button>`).join("")}
+        ${rows.map(mk => `<button class="kcell kh kr${sel(mk, "") ? " on" : ""}" data-m="${esc(mk)}" data-l="">${esc(mjOf(mk).t)}<b>${cell(mk, "").length}</b></button>${cols.map(l => tile(mk, l)).join("")}`).join("")}
+      </div></div>`;
+
+      const S = cell(BS.mj, BS.lv);
+      const FLT = [["all", "الكل", () => 1], ["diff", "🟠 يختلف", SEG[2][3]], ["ok", "🔵 مطابق", SEG[1][3]], ["miss", "⚪ بلا مقارنة", SEG[3][3]], ["done", "🟢 مكتمل", SEG[0][3]], ["rej", "🔴 مرفوض", SEG[4][3]]];
+      const ft = FLT.find(x => x[0] === BS.f) || FLT[0];
+      const SL = S.filter(ft[2]).sort((a, z) => rankOf(a) - rankOf(z) || String(a.name).localeCompare(String(z.name), "ar"));
+      const pend = S.filter(i => i.status === "pending"), nX = pend.filter(i => i.excel).length;
+      const title = (BS.pg === "dip" ? "دبلوم" : "بكالريوس") + " · " + (BS.mj ? mjOf(BS.mj).t : "كل التخصصات") + " · " + (BS.lv ? "المستوى " + BS.lv : "كل المستويات");
 
       b.innerHTML = `
-        <p class="sub">الطلبات مرتبة حسب ما أدخله الطالب: المستوى ثم التخصص. افتح التخصص لعرض طلابه، واضغط على الطالب لمراجعته. زر «مطابقة» يُدخل بيانات الإكسل ثم يعتمد، ومن لا يوجد في الإكسل يبقى كما هو.</p>
-        <select id="bf" style="margin-bottom:12px">
-          <option value="all" ${BF === "all" ? "selected" : ""}>كل الطلبات</option>
-          <option value="pend" ${BF === "pend" ? "selected" : ""}>غير المراجَع فقط</option>
-          <option value="done" ${BF === "done" ? "selected" : ""}>المراجَع فقط</option>
-        </select>
-        <div id="bl">${keys.map(groupHtml).join("") || '<div class="empty">لا توجد طلبات.</div>'}</div>
+        <div class="kst">
+          <div><b>${ITEMS.length}</b><span>كل الطلبات</span></div>
+          <div><b style="color:#FF9500">${T[2]}</b><span>راجعها بنفسك</span></div>
+          <div><b style="color:#0A84FF">${T[1] + T[3]}</b><span>تنتظر</span></div>
+          <div><b style="color:#34C759">${T[0]}</b><span>مكتملة</span></div>
+        </div>
+        <div class="kpb"><i style="width:${done}%"></i></div>
+        <div class="seg" style="margin-bottom:10px">
+          <button data-pg="bsc" class="${BS.pg === "bsc" ? "on" : ""}">بكالريوس (${nB})</button>
+          <button data-pg="dip" class="${BS.pg === "dip" ? "on" : ""}">دبلوم (${nD})</button>
+        </div>
+        <p class="sub" style="margin-bottom:4px">كل خانة = تخصص × مستوى. الرقم عدد الطلبات، والشريط الملوّن يبيّن حالتها. اضغط أي خانة أو عنوان صف أو عمود لعرض طلابها أدناه.</p>
+        <div class="klg">${SEG.map(s => `<span><i style="background:${s[2]}"></i>${s[1]}</span>`).join("")}</div>
+        ${matrix}
+        <div class="kg" id="bp">
+          <div style="font-size:17px;font-weight:700;margin-bottom:4px">${esc(title)}</div>
+          <div class="sub" style="margin:0 0 10px">${S.length} طلب · ${pend.length} ينتظر المراجعة</div>
+          <div class="kchips">${FLT.map(x => `<button class="kchip${BS.f === x[0] ? " on" : ""}" data-bf="${x[0]}">${x[1]} <b>${S.filter(x[2]).length}</b></button>`).join("")}</div>
+          <div class="row" style="margin-top:0"><button class="btn pri" id="bq" ${pend.length ? "" : "disabled"}>⚡ مراجعة سريعة لهذه المجموعة (${pend.length})</button></div>
+          <div class="row"><button class="btn" id="bm" ${nX ? "" : "disabled"}>مطابقة الإكسل واعتماد (${nX})</button><button class="btn" id="ba" ${pend.length ? "" : "disabled"}>اعتماد الكل كما هو (${pend.length})</button></div>
+          <div class="sub" style="margin:8px 4px 12px">«مطابقة الإكسل» تأخذ الاسم والتخصص والمستوى من الإكسل ثم تعتمد. «اعتماد الكل» يعتمد بيانات الطلاب كما كتبوها.</div>
+          <div class="list">${SL.slice(0, BS.n).map(rowHtml).join("") || '<div class="empty">لا توجد طلبات بهذا التصنيف.</div>'}${SL.length > BS.n ? `<div class="empty"><button class="btn" id="bmr">عرض المزيد (${SL.length - BS.n})</button></div>` : ""}</div>
+        </div>
         <div class="sub" id="bst"></div>`;
 
-      b.querySelector("#bf").onchange = e => { F.bs = e.target.value; batchView(b); };
-      b.querySelectorAll("details[data-dk]").forEach(d => { d.addEventListener("toggle", () => { d.open ? OPEN.add(d.dataset.dk) : OPEN.delete(d.dataset.dk); }); });
+      b.querySelectorAll("[data-pg]").forEach(x => { x.onclick = () => { BS.pg = x.dataset.pg; BS.mj = ""; BS.lv = ""; BS.f = "all"; BS.n = 80; batchView(b); }; });
+      b.querySelectorAll(".kcell[data-m]").forEach(x => {
+        x.onclick = () => {
+          BS.mj = x.dataset.m; BS.lv = x.dataset.l; BS.f = "all"; BS.n = 80;
+          batchView(b);
+          const p = b.querySelector("#bp");
+          if (p && p.scrollIntoView) p.scrollIntoView({ behavior: "smooth", block: "start" });
+        };
+      });
+      b.querySelectorAll("[data-bf]").forEach(x => { x.onclick = () => { BS.f = x.dataset.bf; BS.n = 80; batchView(b); }; });
       b.querySelectorAll("[data-bid]").forEach(r => { r.onclick = () => review(ITEMS.find(i => i.id === r.dataset.bid)); });
-      b.querySelectorAll("[data-bm]").forEach(x => {
-        x.onclick = () => {
-          const L = acts[+x.dataset.bm].filter(i => i.excel);
-          bulkRun(b, L, matchData, "مطابقة المنتظر؟", `ستُدخل بيانات الإكسل لـ ${L.length} طالبًا ثم يُعتمدون.`);
-        };
-      });
-      b.querySelectorAll("[data-ba]").forEach(x => {
-        x.onclick = () => {
-          const L = acts[+x.dataset.ba];
-          bulkRun(b, L, curData, "اعتماد كل المنتظر؟", `سيُعتمد ${L.length} طلبًا ببياناتهم الحالية.`);
-        };
-      });
+      const more = b.querySelector("#bmr");
+      if (more) more.onclick = () => { BS.n += 80; batchView(b); };
+
+      b.querySelector("#bq").onclick = () => quick(pend.slice().sort((a, z) => rankOf(a) - rankOf(z)));
+      b.querySelector("#bm").onclick = () => bulkRun(b, pend.filter(i => i.excel), matchData, "مطابقة الإكسل واعتماد؟", `ستُدخل بيانات الإكسل لـ ${nX} طالبًا ثم يُعتمدون. من لا يوجد في الإكسل لا يتأثر.`);
+      b.querySelector("#ba").onclick = () => bulkRun(b, pend, curData, "اعتماد الكل كما هو؟", `سيُعتمد ${pend.length} طلبًا ببياناتهم الحالية.`);
     }
 
     async function bulkRun(b, L, build, title, text) {
@@ -1051,6 +1079,36 @@
   #kov .kpb{height:6px;border-radius:3px;background:var(--fill);overflow:hidden;margin:10px 0}
   #kov .kpb i{display:block;height:100%;background:var(--ok);border-radius:3px;transition:width .4s}
 
+  #kov .klg{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--t2);margin:6px 4px 12px}
+  #kov .klg span{display:inline-flex;align-items:center;gap:5px}
+  #kov .klg i{width:10px;height:10px;border-radius:50%;display:inline-block}
+  #kov .kst{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+  #kov .kst>div{background:var(--card);border-radius:14px;padding:10px 4px;text-align:center;box-shadow:0 0 0 .5px var(--bd)}
+  #kov .kst b{display:block;font-size:22px;font-weight:800}
+  #kov .kst span{font-size:11.5px;color:var(--t2)}
+  #kov .kmw{overflow-x:auto;margin:0 -4px 14px;padding:4px}
+  #kov .kmx{display:grid;gap:6px;width:100%}
+  #kov .kcell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:62px;padding:8px 6px;border:0;border-radius:12px;background:var(--card);color:var(--t1);font:inherit;font-size:12px;box-shadow:0 0 0 .5px var(--bd);cursor:pointer;transition:transform .15s,box-shadow .15s}
+  #kov .kcell:active{transform:scale(.96)}
+  #kov .kcell b{font-size:18px;font-weight:800}
+  #kov .kcell small{font-size:11px;color:var(--t2);white-space:nowrap}
+  #kov .kcell.on{box-shadow:0 0 0 2px var(--tint)}
+  #kov .kcell.kz{background:transparent;box-shadow:none;color:var(--t2);cursor:default}
+  #kov .kcell.kh{background:var(--fill);font-weight:700;font-size:13px;box-shadow:none}
+  #kov .kcell.kh.on{background:var(--tint);color:#fff}
+  #kov .kcell.kh b{font-size:12px;font-weight:600;opacity:.75}
+  #kov .kcell.kr{position:sticky;inset-inline-start:0;z-index:1;align-items:flex-start;text-align:start}
+  #kov .kb{display:flex;width:100%;height:6px;border-radius:3px;overflow:hidden;gap:1px;background:var(--fill)}
+  #kov .kb i{display:block;min-width:3px}
+  #kov #bp{scroll-margin-top:70px}
+  #kov .rs.kro{align-items:flex-start}
+  #kov .kdf{margin-top:6px;padding:8px;border-radius:10px;background:color-mix(in srgb,var(--warn) 12%,transparent);font-size:12.5px}
+  #kov .kd0,#kov .kd1{display:grid;grid-template-columns:44px 1fr 1fr;gap:6px;align-items:baseline}
+  #kov .kd0 span{font-size:11px;color:var(--t2)!important;font-weight:600}
+  #kov .kd1{margin-top:3px}
+  #kov .kd1 u{text-decoration:none;font-weight:700;color:var(--warn)}
+  #kov .kd1 span{color:var(--t1)!important;font-size:12.5px!important}
+  #kov .kd1 span.kx2{color:var(--ok)!important;font-weight:700}
   dialog.kx{border:0;border-radius:22px;padding:18px;background:var(--bg);width:min(92vw,460px);max-height:88vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.35)}
   dialog.kx::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
   dialog.kx h3{font-size:20px;font-weight:700;margin:0 0 12px}

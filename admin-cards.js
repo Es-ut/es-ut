@@ -522,7 +522,15 @@
       g("#yp").onclick = e => run(e.currentTarget, { action: "reopen" }, "أُعيد للمراجعة");
       g("#yd").onclick = async () => {
         if (!await confirmBox("حذف الطلب؟", "سيُحذف الطلب وصورته نهائيًا.", "حذف", true)) return review(i);
-        try { await call("adminCardReqDelete", { id: i.id }); toast("تم الحذف"); load(); }
+        try {
+          await call("adminCardReqDelete", { id: i.id });
+          const kv = document.getElementById("kov"), top = kv ? kv.scrollTop : 0;
+          ITEMS = ITEMS.filter(x => x.id !== i.id);
+          if (dlg.open) dlg.close();
+          toast("تم الحذف");
+          shell();
+          if (kv) kv.scrollTop = top;
+        }
         catch (e) { toast(e.message, "bad"); review(i); }
       };
       g("#yc").onclick = () => dlg.close();

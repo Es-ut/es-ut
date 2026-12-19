@@ -22,7 +22,7 @@
   const ELEC_WORDS = ["كهرب", "قدره", "تحكم", "اتصالات", "الكترون"];
 
   const BLOODS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
-  const ST = { pending: "بانتظار المراجعة", approved: "معتمد", printed: "مطبوع", rejected: "مرفوض" };
+  const ST = { pending: "بانتظار المراجعة", approved: "معتمد", printed: "مطبوع", rejected: "مرفوض", edit: "بانتظار تعديل الطالب" };
   const BN = { name: "الاسم", level: "المستوى", major: "التخصص" };
   const REASONS = ["الصورة غير واضحة", "الصورة غير مناسبة", "الاسم غير مطابق", "بيانات غير صحيحة"];
 
@@ -331,18 +331,23 @@
       missing: i => i.status === "pending" && i.chk === "missing",
       approved: i => i.status === "approved",
       printed: i => i.status === "printed",
-      rejected: i => i.status === "rejected"
+      rejected: i => i.status === "rejected",
+      edit: i => i.status === "edit",
+      change: i => !!i.change
     };
     const FN = {
       pending: "بانتظار المراجعة", ok: "مطابق", diff: "يختلف", missing: "بلا مقارنة",
+      change: "🔔 طلبات تعديل", edit: "ينتظر تعديل الطالب",
       approved: "معتمد", printed: "مطبوع", rejected: "مرفوض", all: "الكل"
     };
 
     function chkB(i) {
-      if (i.status !== "pending") return badge(ST[i.status], { approved: "#16a34a", printed: "#64748b", rejected: "#dc2626" }[i.status]);
-      if (i.chk === "ok") return badge("مطابق", "#16a34a");
-      if (i.chk === "diff") return badge("يختلف: " + i.bad.map(k => BN[k]).join("، "), "#d97706");
-      return badge("بلا مقارنة", "#2563eb");
+      let h;
+      if (i.status !== "pending") h = badge(ST[i.status] || i.status, { approved: "#16a34a", printed: "#64748b", rejected: "#dc2626", edit: "#7c3aed" }[i.status] || "#64748b");
+      else if (i.chk === "ok") h = badge("مطابق", "#16a34a");
+      else if (i.chk === "diff") h = badge("يختلف: " + i.bad.map(k => BN[k]).join("، "), "#d97706");
+      else h = badge("بلا مقارنة", "#2563eb");
+      return h + (i.change ? badge("🔔 طلب تعديل", "#d97706") : "");
     }
 
     function reqView(b) {
@@ -457,66 +462,68 @@
 
       modal(`
         <h3>مراجعة الطلب</h3>
+        ${i.change ? `<div class="kdf" style="margin:0 0 12px"><b>🔔 طلب تعديل من الطالب:</b><br>${esc(i.change)}</div>` : ""}
         <div style="display:flex;gap:12px;margin-bottom:12px">
           ${i.photo ? `<a href="${esc(i.photo)}" target="_blank" rel="noopener"><img src="${esc(i.photo)}" alt="" style="width:110px;height:147px;object-fit:cover;border-radius:14px;background:#e9ecef"></a>` : ""}
           <div class="sub" style="flex:1;margin:0">
-            الرقم الجامعي: <bdi><b>${esc(i.sid)}</b></bdi><br>
-            ${x ? `<b>بيانات الإكسل:</b><br>الاسم: ${esc(x.name || "—")}<br>الدفعة: ${esc(x.batch || "—")} ← المستوى: ${esc(x.level || "—")}<br>القسم: ${esc(x.dept || "—")} · التخصص: ${esc(x.spec || "—")}<br>الدم: ${esc(x.blood || "—")}`
-                : '<span style="color:var(--bad)">الرقم غير موجود في بيانات الدفعات.</span>'}
-            ${i.note ? `<br>سبب الرفض: ${esc(i.note)}` : ""}
+            الحالة: <b>${esc(ST[i.status] || i.status)}</b>${i.note ? `<br>الملاحظة: ${esc(i.note)}` : ""}<br>
+            ${x ? `<b>بيانات الكشف:</b><br>الاسم: ${esc(x.name || "—")}<br>الدفعة: ${esc(x.batch || "—")} ← المستوى: ${esc(x.level || "—")}<br>القسم: ${esc(x.dept || "—")} · التخصص: ${esc(x.spec || "—")}`
+                : '<span style="color:var(--bad)">الرقم غير موجود في كشف الطلاب (لا مقارنة).</span>'}
           </div>
         </div>
+        <div class="fld"><label>الرقم الجامعي (8 أرقام)</label><input id="yi" inputmode="numeric" maxlength="8" dir="ltr" value="${esc(i.sid)}"></div>
         <div class="fld"><label>الاسم${Bd("name")}</label><input id="yn" value="${esc(cur.name)}"></div>
         <div class="fld"><label>البرنامج</label><select id="yg"><option value="bsc" ${cur.program === "bsc" ? "selected" : ""}>بكالريوس</option><option value="dip" ${cur.program === "dip" ? "selected" : ""}>دبلوم</option></select></div>
         <div class="fld"><label>التخصص${Bd("major")}</label><select id="ym">${CFG.majors.map(m => `<option value="${esc(m.k)}" ${m.k === cur.major ? "selected" : ""}>${esc(m.t)}</option>`).join("")}</select></div>
-        <div class="fld"><label>القسم على البطاقة</label><input id="yq" value="${esc(cdp)}"></div>
-        <div class="fld"><label>التخصص على البطاقة (اتركه فارغًا إن لم يوجد)</label><input id="ys" value="${esc(csp)}"></div>
         <div class="fld"><label>المستوى${Bd("level")}</label><select id="yl">${lvO(cur.program, cur.level)}</select></div>
         <div class="fld"><label>فصيلة الدم</label><select id="yb">${BLOODS.map(o => `<option ${o === cur.blood ? "selected" : ""}>${o}</option>`).join("")}</select></div>
-        <div class="fld"><label>سبب الرفض (عند الرفض فقط)</label><input id="yo" value="${esc(i.note || "")}" placeholder="اختر من الأسفل أو اكتب">
+        <details class="km"><summary>خيارات متقدمة: ما يُكتب على البطاقة</summary>
+          <div class="fld" style="margin-top:10px"><label>القسم على البطاقة</label><input id="yq" value="${esc(cdp)}"></div>
+          <div class="fld"><label>التخصص على البطاقة (اتركه فارغًا إن لم يوجد)</label><input id="ys" value="${esc(csp)}"></div>
+        </details>
+        <div class="fld"><label>ملاحظة للطالب (عند الرفض أو طلب التعديل)</label><input id="yo" value="${esc(i.note || "")}" placeholder="اختر من الأسفل أو اكتب">
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${REASONS.map((r, k) => `<button type="button" class="btn sm" data-rr="${k}">${r}</button>`).join("")}</div></div>
-        <div class="row"><button class="btn pri" id="ya">اعتماد</button><button class="btn" id="yx" ${x ? "" : "disabled"}>استخدام بيانات الإكسل</button></div>
-        <div class="row"><button class="btn dng" id="yr">رفض</button><button class="btn" id="yp">إعادة للمراجعة</button></div>
-        <div class="row"><button class="btn dng" id="yd">حذف</button><button class="btn" id="yc">إغلاق</button></div>`);
+        <div class="row"><button class="btn pri" id="ya">✔ اعتماد</button><button class="btn" id="ys2">💾 حفظ التعديلات</button></div>
+        <div class="row"><button class="btn" id="ye">✏️ طلب تعديل من الطالب</button><button class="btn dng" id="yr">✖ رفض</button></div>
+        <div class="row"><button class="btn" id="yx" ${x ? "" : "disabled"}>استخدام بيانات الكشف</button><button class="btn" id="yp">↩ إعادة للمراجعة</button></div>
+        <div class="row"><button class="btn dng" id="yd">🗑 حذف</button><button class="btn" id="yc">إغلاق</button></div>`);
 
       const g = s => dlg.querySelector(s);
 
-      g("#yg").onchange = () => {
-        const v = g("#yl").value;
-        g("#yl").innerHTML = lvO(g("#yg").value, v);
-      };
+      g("#yg").onchange = () => { const v = g("#yl").value; g("#yl").innerHTML = lvO(g("#yg").value, v); };
       g("#ym").onchange = () => { const m = mjOf(g("#ym").value); g("#yq").value = m.dept; g("#ys").value = m.spec; };
       dlg.querySelectorAll("[data-rr]").forEach(r => { r.onclick = () => { g("#yo").value = REASONS[+r.dataset.rr]; }; });
 
       g("#yx").onclick = () => {
         const d = matchData(i);
-        g("#yn").value = d.name;
-        g("#ym").value = d.major;
-        g("#yq").value = d.dept;
-        g("#ys").value = d.spec;
+        g("#yn").value = d.name; g("#ym").value = d.major; g("#yq").value = d.dept; g("#ys").value = d.spec;
         if ([...g("#yl").options].some(o => o.value === d.level)) g("#yl").value = d.level;
         g("#yb").value = d.blood;
-        toast("طُبّقت بيانات الإكسل، اضغط «اعتماد» للحفظ");
+        toast("طُبّقت بيانات الكشف، اضغط «حفظ» أو «اعتماد»");
       };
 
+      const data = () => ({
+        sid: g("#yi").value.trim(), name: g("#yn").value.trim(), program: g("#yg").value, major: g("#ym").value,
+        level: g("#yl").value, blood: g("#yb").value, dept: g("#yq").value.trim(), spec: g("#ys").value.trim()
+      });
       const run = (btn, p, msg) => busy(btn, async () => {
         await call("adminCardReqSave", { id: i.id, ...p });
         dlg.close(); toast(msg); load();
       });
 
-      g("#ya").onclick = e => run(e.currentTarget, {
-        action: "approve",
-        data: {
-          name: g("#yn").value.trim(), program: g("#yg").value, major: g("#ym").value, level: g("#yl").value,
-          blood: g("#yb").value, dept: g("#yq").value.trim(), spec: g("#ys").value.trim()
-        }
-      }, "تم الاعتماد");
-      g("#yr").onclick = e => run(e.currentTarget, { action: "reject", note: g("#yo").value }, "تم الرفض");
+      g("#ya").onclick = e => run(e.currentTarget, { action: "approve", data: data() }, "تم الاعتماد");
+      g("#ys2").onclick = e => run(e.currentTarget, { action: "save", data: data() }, "تم حفظ التعديلات");
+      g("#ye").onclick = e => {
+        const n = g("#yo").value.trim();
+        if (!n) return toast("اكتب في الملاحظة ما المطلوب من الطالب تعديله.", "bad");
+        run(e.currentTarget, { action: "edit", note: n }, "أُرسل طلب التعديل للطالب");
+      };
+      g("#yr").onclick = e => run(e.currentTarget, { action: "reject", note: g("#yo").value.trim() }, "تم الرفض");
       g("#yp").onclick = e => run(e.currentTarget, { action: "reopen" }, "أُعيد للمراجعة");
       g("#yd").onclick = async () => {
-        dlg.close();
-        if (!await confirmBox("حذف الطلب؟", "سيُحذف الطلب وصورته نهائيًا.", "حذف", true)) return;
-        try { await call("adminCardReqDelete", { id: i.id }); toast("تم الحذف"); load(); } catch (e) { toast(e.message, "bad"); }
+        if (!await confirmBox("حذف الطلب؟", "سيُحذف الطلب وصورته نهائيًا.", "حذف", true)) return review(i);
+        try { await call("adminCardReqDelete", { id: i.id }); toast("تم الحذف"); load(); }
+        catch (e) { toast(e.message, "bad"); review(i); }
       };
       g("#yc").onclick = () => dlg.close();
     }
@@ -649,7 +656,8 @@
       ["ok", "مطابق للإكسل وينتظر", "#0A84FF", i => i.status === "pending" && i.chk === "ok"],
       ["diff", "يختلف عن الإكسل (راجعه)", "#FF9500", i => i.status === "pending" && i.chk === "diff"],
       ["miss", "بلا مقارنة وينتظر", "#8E8E93", i => i.status === "pending" && i.chk !== "ok" && i.chk !== "diff"],
-      ["rej", "مرفوض", "#FF3B30", i => i.status === "rejected"]
+      ["rej", "مرفوض", "#FF3B30", i => i.status === "rejected"],
+      ["edit", "بانتظار تعديل الطالب", "#AF52DE", i => i.status === "edit"]
     ];
     const tally = L => SEG.map(s => L.filter(s[3]).length);
     const rankOf = i => i.status !== "pending" ? 3 : ({ diff: 0, ok: 2 }[i.chk] ?? 1);
@@ -709,8 +717,8 @@
 
       const bar = L => { const t = tally(L); return `<span class="kb">${t.map((v, k) => v ? `<i style="flex:${v};background:${SEG[k][2]}"></i>` : "").join("")}</span>`; };
       const note = L => {
-        const t = tally(L), w = t[1] + t[3];
-        return [t[2] ? `🟠 ${t[2]} راجع` : "", w ? `⏳ ${w} ينتظر` : "", t[0] ? `✓ ${t[0]} مكتمل` : "", t[4] ? `🔴 ${t[4]} مرفوض` : ""].filter(Boolean).join(" · ");
+        const t = tally(L), wait = t[1] + t[3] + t[5];
+        return [t[2] ? `🟠 ${t[2]} راجع` : "", wait ? `⏳ ${wait} ينتظر` : "", t[0] ? `✓ ${t[0]} مكتمل` : "", t[4] ? `🔴 ${t[4]} مرفوض` : ""].filter(Boolean).join(" · ");
       };
       const lvChip = (lv, label) => { const L = cell("", lv), d = tally(L)[2]; return `<button class="kchip${BS.lv === lv ? " on" : ""}" data-lv="${esc(lv)}">${esc(label)} <b>${L.length}</b>${d ? '<i class="kdot"></i>' : ""}</button>`; };
       const mrow = (mk, label) => { const L = cell(mk, BS.lv); return `<button class="kmr${BS.mj === mk ? " on" : ""}" data-m="${esc(mk)}"><span><b>${esc(label)}</b><small>${note(L)}</small></span><span class="kmn">${L.length}</span>${bar(L)}</button>`; };
@@ -719,7 +727,7 @@
       const nB = ITEMS.filter(i => i.program === "bsc").length, nD = ITEMS.length - nB;
 
       const S = cell(BS.mj, BS.lv);
-      const FLT = [["all", "الكل", () => 1], ["diff", "🟠 يختلف", SEG[2][3]], ["ok", "🔵 مطابق", SEG[1][3]], ["miss", "⚪ بلا مقارنة", SEG[3][3]], ["done", "🟢 مكتمل", SEG[0][3]], ["rej", "🔴 مرفوض", SEG[4][3]]];
+      const FLT = [["all", "الكل", () => 1], ["diff", "🟠 يختلف", SEG[2][3]], ["ok", "🔵 مطابق", SEG[1][3]], ["miss", "⚪ بلا مقارنة", SEG[3][3]], ["done", "🟢 مكتمل", SEG[0][3]], ["rej", "🔴 مرفوض", SEG[4][3]], ["edit", "🟣 طلب تعديل", SEG[5][3]]];
       const ft = FLT.find(x => x[0] === BS.f) || FLT[0];
       const pbOn = PB.find(x => x[0] === BS.pb);
       const SL = S.filter(ft[2]).filter(i => !pbOn || pbOn[2](i)).sort((a, z) => rankOf(a) - rankOf(z) || String(a.name).localeCompare(String(z.name), "ar"));
@@ -731,7 +739,7 @@
         <div class="kst">
           <div><b>${ITEMS.length}</b><span>كل الطلبات</span></div>
           <div><b style="color:#FF9500">${T[2]}</b><span>راجعها بنفسك</span></div>
-          <div><b style="color:#0A84FF">${T[1] + T[3]}</b><span>تنتظر</span></div>
+          <div><b style="color:#0A84FF">${T[1] + T[3] + T[5]}</b><span>تنتظر</span></div>
           <div><b style="color:#34C759">${T[0]}</b><span>مكتملة</span></div>
         </div>
         <div class="kpb"><i style="width:${done}%"></i></div>
@@ -946,6 +954,8 @@
         <div class="fld"><label>مستويات الدبلوم (افصل بفاصلة)</label><input data-cl="lvd" value="${esc(c.lvd.join("، "))}"></div>
         <div class="fld"><label>التخصصات (الاستمارة ← ما يُكتب على البطاقة)</label><div id="cm">${mjr()}</div><button class="btn sm" id="cma">+ تخصص</button></div>
         <div class="fld"><label>المستوى حسب الدفعة (للمقارنة مع الإكسل)</label><div id="cl">${lvr()}</div><button class="btn sm" id="cla">+ دفعة</button></div>
+        <div class="fld"><label>استقبال الطلبات من الطلاب</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-co ${c.open !== false ? "checked" : ""} style="width:20px;height:20px"> مفتوح</label></div>
+        ${T("msg", "رسالة تظهر للطلاب عند الإغلاق", 200)}
         <div class="row"><button class="btn pri" id="cs">حفظ</button></div>`;
 
       const g = s => b.querySelector(s);
@@ -971,6 +981,7 @@
 
       b.oninput = e => {
         const d = e.target.dataset, v = e.target.value;
+        if (d.co !== undefined) { c.open = e.target.checked; return; }
         if (d.c) c[d.c] = e.target.type === "number" ? +v : v;
         else if (d.cl) c[d.cl] = v.split(/[,،]/).map(s => s.trim()).filter(Boolean);
         else if (d.lb !== undefined) c.levels[+d.lb].b = v;
@@ -1006,7 +1017,7 @@
           const s = Math.min(1, 512 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
           cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s);
           cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
-          const r = await call("siteImgUpload", { data: cv.toDataURL("image/png"), kind: "logo" });
+          const r = await call("adminCardLogo", { data: cv.toDataURL("image/png") });
           c[k] = r.url;
           const p = g("#im-" + k);
           p.src = r.url; p.hidden = false;

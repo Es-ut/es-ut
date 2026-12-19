@@ -214,7 +214,7 @@
     circ(x, o.logo, W - 105, 88);
 
     x.textAlign = "center"; x.fillStyle = dk0;
-    [[cf.l1, "700", 29, 72], [cf.l2, "800", 36, 126]].forEach(([t, w, z, y]) => {
+    [[cf.l1, "700", 27, 52], [cf.uni || "الجامعة التكنولوجية", "800", 33, 100], [cf.l2, "700", 29, 146]].forEach(([t, w, z, y]) => {
       if (!t) return; fit(x, t, 610, z, 16, w); x.fillText(t, W / 2, y);
     });
 
@@ -1241,5 +1241,40 @@
     const mo = new MutationObserver(() => { if (addBtn()) mo.disconnect(); });
     mo.observe(document.body, { childList: true, subtree: true });
   }
+
+
+  /* ══════════ 8) لوحة ألوان جاهزة داخل الإعدادات (إضافة فقط) ══════════ */
+
+  const PALETTE = [["#BFD38A", "زيتوني"], ["#8FD3C1", "فيروزي"], ["#9CC9F5", "سماوي"], ["#B9A8F0", "بنفسجي"], ["#F5C86B", "ذهبي"], ["#F4A9A8", "مرجاني"], ["#A9BFD6", "رمادي أزرق"], ["#8CCB92", "أخضر"]];
+
+  function addSwatches() {
+    document.querySelectorAll('input[data-c="color"]').forEach(inp => {
+      if (inp.dataset.sw) return;
+      inp.dataset.sw = "1";
+      const box = document.createElement("div");
+      box.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px";
+      const hint = document.createElement("div");
+      hint.className = "sub";
+      const mark = () => {
+        const v = inp.value.toLowerCase(), n = parseInt(v.slice(1), 16);
+        const L = ((n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114) / 255;
+        box.querySelectorAll("button").forEach(bt => { bt.style.boxShadow = bt.dataset.h === v ? "0 0 0 3px var(--tint,#007AFF)" : "none"; });
+        hint.textContent = L < .5 ? "⚠️ لون داكن: قد يصعب قراءة نص الرأس، يُفضَّل لون أفتح." : "";
+      };
+      PALETTE.forEach(([h, n]) => {
+        const bt = document.createElement("button");
+        bt.type = "button"; bt.textContent = n; bt.dataset.h = h.toLowerCase();
+        bt.style.cssText = "border:0;border-radius:17px;padding:8px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;color:#111;background:" + h;
+        bt.onclick = () => { inp.value = h; inp.dispatchEvent(new Event("input", { bubbles: true })); mark(); };
+        box.append(bt);
+      });
+      inp.before(box);
+      inp.after(hint);
+      inp.addEventListener("input", mark);
+      mark();
+    });
+  }
+  new MutationObserver(addSwatches).observe(document.body, { childList: true, subtree: true });
+  addSwatches();
 
 })();
